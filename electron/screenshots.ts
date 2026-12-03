@@ -23,7 +23,7 @@ export const DEFAULT_SCREENSHOT_BEAUTIFICATION: ScreenshotBeautification = {
   borderRadius: 16,
   shadowIntensity: 0.72,
   deviceFrame: 'none',
-  deviceFrameTitle: 'Recodme Capture',
+  deviceFrameTitle: 'Recordme Capture',
   aspectRatio: 'native',
 };
 
@@ -37,7 +37,7 @@ export function setScreenshotStorageOverride(screenshotsDir?: string) {
 
 export function getScreenshotsRoot(): string {
   const configured = customScreenshotsDirOverride ?? (loadAppSettings().storage?.screenshotsDir || '').trim();
-  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Screenshots');
+  const root = configured || path.join(app.getPath('videos'), 'Recordme', 'Screenshots');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
@@ -80,11 +80,11 @@ function buildUniquePngPath(name?: string, root = getScreenshotsRoot()): { id: s
   const pad = (n: number) => String(n).padStart(2, '0');
   const localStamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
   const id = `shot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const rawName = (name || `Recodme_${localStamp}`)
+  const rawName = (name || `Recordme_${localStamp}`)
     .replace(/\.(png|jpe?g|webp)$/i, '')
     .replace(/[<>:"/\\|?*]/g, '-')
     .trim();
-  const base = rawName || `Recodme_${localStamp}`;
+  const base = rawName || `Recordme_${localStamp}`;
 
   let candidate = path.join(root, `${base}.png`);
   let suffix = 2;
@@ -614,7 +614,7 @@ export async function captureScreenshot(opts: {
 
 export async function importImageAsScreenshot(): Promise<ScreenshotProject | null> {
   const res = await dialog.showOpenDialog({
-    title: 'Open Image in Recodme Paint Studio',
+    title: 'Open Image in Recordme Paint Studio',
     filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }],
     properties: ['openFile'],
   });

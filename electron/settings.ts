@@ -72,21 +72,32 @@ function readEnvVar(name: string): string {
 }
 
 function getSettingsPath(): string {
-  return path.join(app.getPath('userData'), 'recodme-settings.json');
+  return path.join(app.getPath('userData'), 'recordme-settings.json');
+}
+
+function getLegacySettingsPath(): string {
+  // Automatically migrate saved hotkeys, custom folders & Groq API key from earlier Recodme builds
+  return path.join(app.getPath('appData'), 'recodme', 'recodme-settings.json');
 }
 
 export function loadAppSettings(): AppSettings {
   const envGroqKey = readEnvVar('GROQ_API_KEY');
   const file = getSettingsPath();
-  if (!fs.existsSync(file)) {
+  const sourceFile = fs.existsSync(file)
+    ? file
+    : fs.existsSync(getLegacySettingsPath())
+      ? getLegacySettingsPath()
+      : null;
+  if (!sourceFile) {
     return {
       ...DEFAULT_APP_SETTINGS,
       groqApiKey: envGroqKey,
       hotkeys: { ...DEFAULT_APP_SETTINGS.hotkeys },
+      storage: { ...DEFAULT_APP_SETTINGS.storage },
     };
   }
   try {
-    const raw = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<AppSettings>;
+    const raw = JSON.parse(fs.readFileSync(sourceFile, 'utf-8')) as Partial<AppSettings>;
     return {
       ...DEFAULT_APP_SETTINGS,
       ...raw,
@@ -105,6 +116,7 @@ export function loadAppSettings(): AppSettings {
       ...DEFAULT_APP_SETTINGS,
       groqApiKey: envGroqKey,
       hotkeys: { ...DEFAULT_APP_SETTINGS.hotkeys },
+      storage: { ...DEFAULT_APP_SETTINGS.storage },
     };
   }
 }

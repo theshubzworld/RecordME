@@ -31,7 +31,7 @@ export const STUDIO_SOLID_SWATCHES: { name: string; color: string }[] = [
   { name: 'Apple Silver', color: '#F4F5F8' },
   { name: 'Warm Paper', color: '#FAF5EE' },
   { name: 'Cool Mist', color: '#E4EAF4' },
-  { name: 'Recodme Violet', color: '#6D4AFF' },
+  { name: 'Recordme Violet', color: '#6D4AFF' },
   { name: 'Zinc Slate', color: '#27272A' },
   { name: 'Obsidian Dark', color: '#14151B' },
   { name: 'Pitch Black', color: '#09090B' },
@@ -271,7 +271,7 @@ export const DEFAULT_BEAUTIFICATION: BeautificationSettings = {
   shadowIntensity: 0.72,
   aspectRatio: '16:9',
   deviceFrame: 'macos-dark',
-  deviceFrameTitle: 'Recodme Studio',
+  deviceFrameTitle: 'Recordme Studio',
   perspectiveTilt3D: true,
   zoomMotionBlur: true,
 };

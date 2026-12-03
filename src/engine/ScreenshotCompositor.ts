@@ -205,7 +205,7 @@ function drawShotChrome(
     ctx.font = `600 ${Math.round(12 * scaleUnit)}px "Plus Jakarta Sans", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title || 'Recodme Capture', fx + fw / 2, dotY);
+    ctx.fillText(title || 'Recordme Capture', fx + fw / 2, dotY);
     ctx.restore();
   } else if (frame === 'obsidian-bezel') {
     ctx.save();

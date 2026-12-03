@@ -229,7 +229,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
                       ? clean
                       : last === 'recodme' || last === 'recordme'
                         ? `${clean}\\Exports`
-                        : `${clean}\\Recodme\\Exports`;
+                        : `${clean}\\Recordme\\Exports`;
                   const res = await window.recodme.getAppSettings();
                   await window.recodme.updateAppSettings({
                     storage: { ...(res.settings.storage || {}), exportsDir: resolved },

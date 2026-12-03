@@ -932,7 +932,7 @@ export const EditorWindow: React.FC = () => {
               <Film className="w-9 h-9 text-ambercore-400" />
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight text-white">
-              Welcome to <span className="text-ambercore-400">Recodme</span> Studio
+              Welcome to <span className="text-ambercore-400">Recordme</span> Studio
             </h1>
             <p className="mt-2 text-sm text-slate-400 max-w-lg">
               Record crisp videos with smart zoom & cursor effects, or snap screenshots (<span className="font-mono text-ambercore-400">Ctrl+Shift+2</span> Area / <span className="font-mono text-ambercore-400">Ctrl+Shift+3</span> Screen) and annotate with paint, blur, pixelate, arrows, and text.

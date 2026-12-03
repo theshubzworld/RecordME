@@ -14,7 +14,7 @@ export const CountdownWindow: React.FC = () => {
           {count}
         </span>
         <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-          Recodme
+          Recordme
         </span>
       </div>
     </div>

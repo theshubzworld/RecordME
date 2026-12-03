@@ -23,14 +23,14 @@ export function setProjectStorageOverrides(opts: { projectsDir?: string; exports
 
 export function getProjectsRoot(): string {
   const configured = customProjectsDirOverride ?? (loadAppSettings().storage?.projectsDir || '').trim();
-  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Projects');
+  const root = configured || path.join(app.getPath('videos'), 'Recordme', 'Projects');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
 
 export function getExportsRoot(): string {
   const configured = customExportsDirOverride ?? (loadAppSettings().storage?.exportsDir || '').trim();
-  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Exports');
+  const root = configured || path.join(app.getPath('videos'), 'Recordme', 'Exports');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }

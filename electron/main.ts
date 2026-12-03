@@ -246,7 +246,7 @@ function createEditorWindow(projectPath?: string) {
     show: false,
     frame: false,
     backgroundColor: '#07080B',
-    title: 'Recodme Studio',
+    title: 'Recordme Studio',
     icon: getIconPath('recodme.ico'),
     webPreferences: {
       preload: getPreloadPath(),
@@ -781,7 +781,7 @@ async function runCountdownOverlay(seconds: number): Promise<boolean> {
 function setupTray() {
   const iconImg = nativeImage.createFromPath(getIconPath('recodme-32.png'));
   tray = new Tray(iconImg);
-  tray.setToolTip('Recodme — Click for Area Screenshot • Right-click for Menu');
+  tray.setToolTip('Recordme — Click for Area Screenshot • Right-click for Menu');
   updateTrayMenu(false);
   tray.on('click', () => {
     if (isCurrentlyRecording) {
@@ -806,11 +806,11 @@ function updateTrayMenu(isRecording: boolean) {
   const hudVisible = Boolean(hudWindow && !hudWindow.isDestroyed() && hudWindow.isVisible());
   tray.setToolTip(
     isRecording
-      ? `● Recodme — Recording… (${formatAcceleratorLabel(h.instantRecord)} or click tray to Stop)`
-      : 'Recodme — Click for Area Screenshot • Right-click for Menu'
+      ? `● Recordme — Recording… (${formatAcceleratorLabel(h.instantRecord)} or click tray to Stop)`
+      : 'Recordme — Click for Area Screenshot • Right-click for Menu'
   );
   const menu = Menu.buildFromTemplate([
-    { label: isRecording ? '● Recodme — Recording Active' : 'Recodme — Background Capture Active', enabled: false },
+    { label: isRecording ? '● Recordme — Recording Active' : 'Recordme — Background Capture Active', enabled: false },
     { type: 'separator' as const },
     ...(isRecording
       ? [
@@ -871,7 +871,7 @@ function updateTrayMenu(isRecording: boolean) {
     },
     { type: 'separator' as const },
     {
-      label: 'Quit Recodme',
+      label: 'Quit Recordme',
       click: () => {
         isQuitting = true;
         app.quit();
@@ -1121,7 +1121,7 @@ function registerIpc() {
     return sources
       .filter((s) => {
         if (!s.name || !s.name.trim()) return false;
-        if (s.name.startsWith('Recodme')) return false;
+        if (s.name.startsWith('Recordme') || s.name.startsWith('Recodme')) return false;
         if (ignoredTitles.has(s.name.trim())) return false;
         const sz = s.thumbnail.getSize();
         if (sz.width < 16 || sz.height < 16) return false;
@@ -1279,7 +1279,7 @@ function registerIpc() {
 
   ipcMain.handle('project:import-video', async () => {
     const res = await dialog.showOpenDialog({
-      title: 'Import Video into Recodme Studio',
+      title: 'Import Video into Recordme Studio',
       filters: [{ name: 'Videos', extensions: ['mp4', 'webm', 'mov', 'mkv'] }],
       properties: ['openFile'],
     });

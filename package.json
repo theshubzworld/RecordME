@@ -1,7 +1,7 @@
 {
-  "name": "recodme",
-  "productName": "Recodme",
-  "version": "1.1.1",
+  "name": "recordme",
+  "productName": "Recordme",
+  "version": "1.2.0",
   "description": "Studio-grade Windows screen recorder with smart auto-zoom, spring cursor effects, keystroke HUD, AI silence removal, and non-destructive editing.",
   "main": "dist-electron/main.cjs",
   "type": "module",
@@ -44,8 +44,8 @@
     "wait-on": "^8.0.1"
   },
   "build": {
-    "appId": "com.recodme.studio",
-    "productName": "Recodme",
+    "appId": "com.recordme.studio",
+    "productName": "Recordme",
     "directories": {
       "output": "release"
     },
@@ -68,7 +68,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Recodme"
+      "shortcutName": "Recordme"
     }
   }
 }

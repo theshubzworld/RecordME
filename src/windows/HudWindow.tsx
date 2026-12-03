@@ -608,7 +608,7 @@ export const HudWindow: React.FC = () => {
       <div className="studio-glass shadow-studio rounded-full px-3 py-2 flex items-center gap-2">
         {/* Native CSS Drag Handle + Brand (Zero IPC lag / zero crash!) */}
         <div
-          title="Drag Recodme HUD"
+          title="Drag Recordme HUD"
           className="app-drag flex items-center gap-1.5 pl-1 pr-2 cursor-grab active:cursor-grabbing border-r border-white/10"
         >
           <GripVertical className="w-3.5 h-3.5 text-slate-500" />

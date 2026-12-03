@@ -16,5 +16,5 @@
   <path d="M29.5 27.8C29.5 26.8 30.6 26.2 31.4 26.7L37.4 30.4C38.2 30.9 38.2 32.1 37.4 32.6L31.4 36.3C30.6 36.8 29.5 36.2 29.5 35.2V27.8Z" fill="#DDD6FE" />
   <circle cx="43.5" cy="23.5" r="2.2" fill="#EF4444" />
 
-  <text x="74" y="40" fill="#F4F4F8" font-family="'Plus Jakarta Sans', 'Inter', sans-serif" font-size="28" font-weight="800" letter-spacing="-0.8">Recod<tspan fill="#8B6EFF">me</tspan></text>
+  <text x="74" y="40" fill="#F4F4F8" font-family="'Plus Jakarta Sans', 'Inter', sans-serif" font-size="28" font-weight="800" letter-spacing="-0.8">Record<tspan fill="#8B6EFF">me</tspan></text>
 </svg>

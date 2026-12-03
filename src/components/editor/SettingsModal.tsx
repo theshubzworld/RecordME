@@ -38,7 +38,7 @@ const HOTKEY_ROWS: { field: HotkeyField; label: string; hint: string }[] = [
   },
   {
     field: 'openStudio',
-    label: 'Open Recodme Studio',
+    label: 'Open Recordme Studio',
     hint: 'Opens Studio Editor & Library anytime from the System Tray',
   },
 ];
@@ -50,7 +50,7 @@ function prettyAcc(acc: string): string {
     .replace(/\+/g, ' + ');
 }
 
-function normalizeRecodmeSubfolder(
+function normalizeRecordmeSubfolder(
   pickedDir: string,
   sub: 'Screenshots' | 'Exports' | 'Projects'
 ): string {
@@ -59,7 +59,7 @@ function normalizeRecodmeSubfolder(
   const last = (parts[parts.length - 1] || '').toLowerCase();
   if (last === sub.toLowerCase()) return clean;
   if (last === 'recodme' || last === 'recordme') return `${clean}\\${sub}`;
-  return `${clean}\\Recodme\\${sub}`;
+  return `${clean}\\Recordme\\${sub}`;
 }
 
 function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
@@ -182,7 +182,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
             <div>
               <h2 className="text-sm font-extrabold text-white">Global Hotkeys & Background Tray</h2>
               <p className="text-[11px] text-slate-400">
-                Use Recodme silently from Windows Tray just like ShareX
+                Use Recordme silently from Windows Tray just like ShareX
               </p>
             </div>
           </div>
@@ -319,7 +319,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                 <div>
                   <div className="text-xs font-semibold text-slate-200">Stay Active in System Tray on Close</div>
                   <div className="text-[10px] text-slate-500">
-                    Clicking X hides Recodme silently so your screenshot hotkeys stay ready 24/7
+                    Clicking X hides Recordme silently so your screenshot hotkeys stay ready 24/7
                   </div>
                 </div>
                 <button
@@ -399,27 +399,27 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
             </div>
 
             <div className="space-y-2 p-3 rounded-xl studio-card">
-              {/* 1-Click Master Base Folder: automatically creates Recodme\Screenshots, Exports & Projects */}
+              {/* 1-Click Master Base Folder: automatically creates Recordme\Screenshots, Exports & Projects */}
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
                 <div>
                   <div className="text-xs font-bold text-white">Change All Folders at Once</div>
                   <div className="text-[10px] text-slate-400">
-                    Pick any drive or folder — Recodme auto-creates <span className="font-mono text-ambercore-400">Recodme\Screenshots</span>, <span className="font-mono text-ambercore-400">Exports</span> &amp; <span className="font-mono text-ambercore-400">Projects</span>
+                    Pick any drive or folder — Recordme auto-creates <span className="font-mono text-ambercore-400">Recordme\Screenshots</span>, <span className="font-mono text-ambercore-400">Exports</span> &amp; <span className="font-mono text-ambercore-400">Projects</span>
                   </div>
                 </div>
                 <button
                   onClick={async () => {
-                    const picked = await window.recodme.pickFolder('Select Base Folder for Recodme');
+                    const picked = await window.recodme.pickFolder('Select Base Folder for Recordme');
                     if (!picked) return;
                     const nextStorage = {
-                      screenshotsDir: normalizeRecodmeSubfolder(picked, 'Screenshots'),
-                      exportsDir: normalizeRecodmeSubfolder(picked, 'Exports'),
-                      projectsDir: normalizeRecodmeSubfolder(picked, 'Projects'),
+                      screenshotsDir: normalizeRecordmeSubfolder(picked, 'Screenshots'),
+                      exportsDir: normalizeRecordmeSubfolder(picked, 'Exports'),
+                      projectsDir: normalizeRecordmeSubfolder(picked, 'Projects'),
                     };
                     await applyPatch({ storage: nextStorage });
                     const dirs = await window.recodme.getStorageDirs();
                     setResolvedDirs(dirs);
-                    showToast('Created & switched all Recodme folders', 'success');
+                    showToast('Created & switched all Recordme folders', 'success');
                   }}
                   className="px-3 py-1.5 rounded-lg bg-ambercore-500 hover:bg-ambercore-400 text-white text-[11px] font-extrabold shrink-0 transition"
                 >
@@ -433,19 +433,19 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                     'screenshotsDir',
                     'Screenshots',
                     'Screenshots Folder (Flat PNGs)',
-                    'Auto-creates Recodme\\Screenshots inside any folder you pick',
+                    'Auto-creates Recordme\\Screenshots inside any folder you pick',
                   ],
                   [
                     'exportsDir',
                     'Exports',
                     'Video & SRT Exports Folder',
-                    'Auto-creates Recodme\\Exports for MP4, GIF, snapshots & .SRT files',
+                    'Auto-creates Recordme\\Exports for MP4, GIF, snapshots & .SRT files',
                   ],
                   [
                     'projectsDir',
                     'Projects',
                     'Video Projects Folder',
-                    'Auto-creates Recodme\\Projects for editable .recodme recordings',
+                    'Auto-creates Recordme\\Projects for editable .recodme recordings',
                   ],
                 ] as const
               ).map(([field, subName, label, hint]) => {
@@ -466,7 +466,7 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                           onClick={async () => {
                             const picked = await window.recodme.pickFolder(`Select ${label}`, activePath);
                             if (!picked) return;
-                            const resolved = normalizeRecodmeSubfolder(picked, subName);
+                            const resolved = normalizeRecordmeSubfolder(picked, subName);
                             await applyPatch({
                               storage: { ...(settings.storage || {}), [field]: resolved },
                             });

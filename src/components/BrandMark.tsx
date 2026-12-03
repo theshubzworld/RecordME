@@ -37,7 +37,7 @@ export const BrandWordmark: React.FC<{ compact?: boolean }> = ({ compact = false
     <BrandMark size={compact ? 25 : 30} />
     <div className="flex flex-col leading-none">
       <span className={`${compact ? 'text-sm' : 'text-[15px]'} font-extrabold tracking-tight text-slate-50`}>
-        Recod<span className="text-ambercore-500">me</span>
+        Record<span className="text-ambercore-500">me</span>
       </span>
       {!compact && <span className="text-[10px] text-slate-500 font-medium mt-0.5">Screen studio</span>}
     </div>

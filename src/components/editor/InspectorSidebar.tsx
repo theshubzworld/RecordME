@@ -203,7 +203,7 @@ export const InspectorSidebar: React.FC = () => {
     const zooms = generateSmartZooms(project.telemetry, project.media.durationMs);
     if (zooms.length === 0) {
       setAiStatus(
-        'No recorded cursor clicks/dwells found. Smart Zooms use Recodme recording telemetry — for imported videos, Alt+Click on preview to add zooms.'
+        'No recorded cursor clicks/dwells found. Smart Zooms use Recordme recording telemetry — for imported videos, Alt+Click on preview to add zooms.'
       );
       return;
     }

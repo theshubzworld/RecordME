@@ -117,7 +117,7 @@ export const ShortcutsModal: React.FC<{
     },
     {
       keys: formatAccel(studioKey),
-      label: 'Open / focus Recodme Studio & Library from Windows Tray',
+      label: 'Open / focus Recordme Studio & Library from Windows Tray',
     },
     {
       keys: ['Esc'],
@@ -161,7 +161,7 @@ export const ShortcutsModal: React.FC<{
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-ambercore-400" />
             <div>
-              <h2 className="text-sm font-extrabold text-white">How to Use Recodme & Shortcuts</h2>
+              <h2 className="text-sm font-extrabold text-white">How to Use Recordme & Shortcuts</h2>
               <p className="text-[11px] text-slate-400">
                 ShareX-speed screenshots, instant Windows OCR, background tray & video studio
               </p>
@@ -258,7 +258,7 @@ export const ShortcutsModal: React.FC<{
                     <div className="flex items-center">{renderKeyPills(formatAccel(studioKey))}</div>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-400">
-                    Close Recodme Studio (<span className="font-mono text-slate-200">X</span> or{' '}
+                    Close Recordme Studio (<span className="font-mono text-slate-200">X</span> or{' '}
                     <span className="font-mono text-slate-200">Alt+F4</span>) and it stays quietly in your Windows
                     system tray so your desktop stays clean. Left-click the tray icon to snip instantly, or right-click
                     for quick actions.

@@ -74,7 +74,7 @@ export async function runStudioExport(
         screenVideo.videoHeight || project.media.height
       );
 
-      const safeName = project.name.replace(/[^a-zA-Z0-9-_ ]/g, '').trim() || 'recodme';
+      const safeName = project.name.replace(/[^a-zA-Z0-9-_ ]/g, '').trim() || 'recordme';
       const tag = aspect.replace(':', 'x');
       const fileName = `${safeName}-${tag}-${Date.now()}.${req.format}`;
 

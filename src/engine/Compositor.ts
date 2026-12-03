@@ -513,13 +513,13 @@ function drawDeviceChrome(
       ctx.font = `500 ${Math.round(12 * scaleUnit)}px "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(title || 'recodme.app', x + w / 2, dotY);
+      ctx.fillText(title || 'recordme.app', x + w / 2, dotY);
     } else {
       ctx.fillStyle = 'rgba(248,250,252,0.58)';
       ctx.font = `600 ${Math.round(12 * scaleUnit)}px "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(title || 'Recodme Studio', x + w / 2, dotY);
+      ctx.fillText(title || 'Recordme Studio', x + w / 2, dotY);
     }
   } else if (frame === 'obsidian-bezel') {
     drawRoundedRect(ctx, x, y, w, h, radius);

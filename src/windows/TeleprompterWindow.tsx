@@ -3,7 +3,7 @@ import { EyeOff, Pause, Play, RotateCcw, X } from 'lucide-react';
 
 export const TeleprompterWindow: React.FC = () => {
   const [script, setScript] = useState(
-    'Welcome to this quick demo! Today I will walk you through how Recodme captures your screen, adds smart auto-zoom on every click, smooths your cursor, and removes silences automatically.'
+    'Welcome to this quick demo! Today I will walk you through how Recordme captures your screen, adds smart auto-zoom on every click, smooths your cursor, and removes silences automatically.'
   );
   const [scrolling, setScrolling] = useState(false);
   const [speed, setSpeed] = useState(28); // px/sec
