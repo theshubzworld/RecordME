@@ -517,7 +517,27 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   updateCaptionText: (id, text) =>
     get().mutateProject((p) => ({
       ...p,
-      captionCues: p.captionCues.map((c) => (c.id === id ? { ...c, text } : c)),
+      captionCues: p.captionCues.map((c) => {
+        if (c.id !== id) return c;
+        const tokens = text.trim().split(/\s+/).filter(Boolean);
+        let nextWords = c.words || [];
+        if (tokens.length === 0) {
+          nextWords = [];
+        } else if (nextWords.length === tokens.length) {
+          // Preserve exact Groq word-level timestamps when user fixes spelling/wording 1-to-1!
+          nextWords = nextWords.map((w, idx) => ({ ...w, word: tokens[idx] }));
+        } else {
+          // Redistribute timestamps smoothly across cue span when words are added or removed
+          const span = Math.max(200, c.endMs - c.startMs);
+          const step = span / tokens.length;
+          nextWords = tokens.map((word, idx) => ({
+            word,
+            startMs: Math.round(c.startMs + idx * step),
+            endMs: Math.round(c.startMs + (idx + 1) * step),
+          }));
+        }
+        return { ...c, text, words: nextWords };
+      }),
     })),
 
   resetStyleToDefaults: () =>

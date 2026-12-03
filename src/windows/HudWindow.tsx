@@ -203,7 +203,7 @@ export const HudWindow: React.FC = () => {
       let telemetryBounds = activeDisp?.bounds || { x: 0, y: 0, width: 1920, height: 1080 };
       let desktopSourceId = targetSource?.id || '';
 
-      if (mode === 'region' && selectedRegion) {
+      if (effectiveMode === 'region' && selectedRegion) {
         const fresh = await window.recodme.getSources();
         const screenSrc =
           fresh.find((s) => s.type === 'screen' && String(activeDisp?.id) === s.displayId) ||
@@ -241,7 +241,7 @@ export const HudWindow: React.FC = () => {
         fps?: number;
       };
 
-      if (mode === 'region' && selectedRegion) {
+      if (effectiveMode === 'region' && selectedRegion) {
         const logicalW = Math.max(1, selectedRegion.viewportWidth || activeDisp?.bounds.width || physDisplayW);
         const logicalH = Math.max(1, selectedRegion.viewportHeight || activeDisp?.bounds.height || physDisplayH);
         const normX = Math.max(0, Math.min(1, selectedRegion.x / logicalW));
@@ -255,7 +255,7 @@ export const HudWindow: React.FC = () => {
         recW = pxW - (pxW % 2);
         recH = pxH - (pxH % 2);
         nativeOpts = { mode: 'region', offsetX: pxX, offsetY: pxY, width: recW, height: recH, fps: 30 };
-      } else if (mode === 'window' && targetSource?.name) {
+      } else if (effectiveMode === 'window' && targetSource?.name) {
         nativeOpts = { mode: 'window', windowTitle: targetSource.name, fps: 30 };
       } else {
         recW = physDisplayW - (physDisplayW % 2);
@@ -273,7 +273,7 @@ export const HudWindow: React.FC = () => {
       screenRecorderRef.current = null;
 
       if (nativeStarted) {
-        if (mode === 'region' && selectedRegion) {
+        if (effectiveMode === 'region' && selectedRegion) {
           window.recodme.setRegionRecordingBorder(selectedRegion);
         }
         // Capture system audio loopback in parallel via Chromium audio-only MediaRecorder

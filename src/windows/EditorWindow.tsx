@@ -339,7 +339,12 @@ export const EditorWindow: React.FC = () => {
       } else {
         const updated = await window.recodme.renameScreenshot(item.data.folderPath, nextName);
         if (updated) {
-          if (shot?.folderPath === item.data.folderPath) renameShot(updated.name);
+          if (shot?.folderPath === item.data.folderPath) {
+            // Sync renamed flat PNG path & imageFile so auto-save & canvas stay bound to the new file!
+            useScreenshotStore.setState((s) =>
+              s.shot ? { shot: { ...s.shot, name: updated.name, folderPath: updated.folderPath, imageFile: updated.imageFile } } : s
+            );
+          }
           await refreshLibrary();
           showToast(`Renamed to "${updated.name}"`, 'success');
         }
@@ -506,8 +511,26 @@ export const EditorWindow: React.FC = () => {
                     if (e.key === 'Enter') e.currentTarget.blur();
                   }}
                   onBlur={async () => {
-                    if (project) await forceSaveNow();
-                    else if (shot) await forceSaveShotNow();
+                    if (project) {
+                      await forceSaveNow();
+                    } else if (shot) {
+                      await forceSaveShotNow();
+                      const renamed = await window.recodme.renameScreenshot(shot.folderPath, shot.name);
+                      if (renamed && renamed.folderPath !== shot.folderPath) {
+                        useScreenshotStore.setState((s) =>
+                          s.shot
+                            ? {
+                                shot: {
+                                  ...s.shot,
+                                  name: renamed.name,
+                                  folderPath: renamed.folderPath,
+                                  imageFile: renamed.imageFile,
+                                },
+                              }
+                            : s
+                        );
+                      }
+                    }
                     await refreshLibrary();
                   }}
                   title="Click to rename"

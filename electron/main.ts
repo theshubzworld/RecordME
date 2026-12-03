@@ -151,6 +151,7 @@ function loadWindowRoute(win: BrowserWindow, mode: string, extraQuery: Record<st
 function createHudWindow(showOnReady = true) {
   if (hudWindow && !hudWindow.isDestroyed()) {
     if (showOnReady) {
+      hudWindow.setSkipTaskbar(false);
       if (hudWindow.isMinimized()) hudWindow.restore();
       hudWindow.show();
       hudWindow.focus();
