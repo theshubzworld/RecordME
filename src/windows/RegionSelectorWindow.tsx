@@ -64,8 +64,39 @@ export const RegionSelectorWindow: React.FC = () => {
   const displayId = Number(params.get('displayId') || 0);
   const scaleFactor = Number(params.get('scale') || 1);
   const autoRecord = params.get('autoRecord') === '1';
+  const frozenMode = params.get('frozen') === '1';
 
   const [box, setBox] = useState<Box>(() => loadInitialBox());
+  // Freeze-frame backdrop: the real screen captured at hotkey time, shown behind the dim + selection so the
+  // area is always visible (YouTube / hardware-overlay video / fullscreen apps never show a blank white hole).
+  const [backdrop, setBackdrop] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!frozenMode) return;
+    let cancelled = false;
+    window.recodme
+      .getRegionBackdrop()
+      .then((url) => {
+        if (cancelled) return;
+        if (!url) {
+          window.recodme.regionReady();
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) return;
+          setBackdrop(url);
+          // Wait two frames so the painted backdrop is on screen before the window is revealed
+          requestAnimationFrame(() => requestAnimationFrame(() => window.recodme.regionReady()));
+        };
+        img.onerror = () => window.recodme.regionReady();
+        img.src = url;
+      })
+      .catch(() => window.recodme.regionReady());
+    return () => {
+      cancelled = true;
+    };
+  }, [frozenMode]);
 
   const dragRef = useRef<{
     mode: DragMode;
@@ -207,6 +238,19 @@ export const RegionSelectorWindow: React.FC = () => {
       onPointerUp={handlePointerUp}
       className="fixed inset-0 bg-transparent cursor-crosshair select-none overflow-hidden"
     >
+      {/* Frozen real-screen backdrop (fully opaque, always visible) */}
+      {backdrop && (
+        <div
+          data-region-backdrop
+          style={{
+            backgroundImage: `url(${backdrop})`,
+            backgroundSize: '100% 100%',
+            backgroundRepeat: 'no-repeat',
+          }}
+          className="fixed inset-0 pointer-events-none"
+        />
+      )}
+
       {/* 4 Crisp Dark Backdrop Panels AROUND the cutout — always dark scrim in both Dark & Light themes! */}
       <div
         style={{ left: 0, top: 0, right: 0, height: Math.max(0, box.y) }}

@@ -97,6 +97,8 @@ const DEV_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
 let hudWindow: BrowserWindow | null = null;
 let editorWindow: BrowserWindow | null = null;
 let regionWindow: BrowserWindow | null = null;
+let regionBackdropDataUrl: string | null = null;
+let regionWindowShowNow: (() => void) | null = null;
 let regionBorderWindow: BrowserWindow | null = null;
 let sourceSelectorWindow: BrowserWindow | null = null;
 let teleprompterWindow: BrowserWindow | null = null;
@@ -472,7 +474,7 @@ async function triggerAreaRecordingResizer(displayId?: number, minimizeEditor = 
     await new Promise((r) => setTimeout(r, 120));
   }
   regionSelectorPurpose = 'record-now';
-  createRegionSelectorWindow(displayId, true);
+  await openRegionSelectorWindow(displayId, true);
 }
 
 function openSettingsInEditor() {
@@ -598,7 +600,7 @@ async function triggerFullScreenScreenshot(displayId?: number, hideEditor = fals
   }
 }
 
-function createRegionSelectorWindow(displayId?: number, autoRecord = false) {
+function createRegionSelectorWindow(displayId?: number, autoRecord = false, backdropDataUrl: string | null = null) {
   if (regionWindow && !regionWindow.isDestroyed()) {
     regionWindow.close();
   }
@@ -608,41 +610,81 @@ function createRegionSelectorWindow(displayId?: number, autoRecord = false) {
     screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ||
     screen.getPrimaryDisplay();
 
-  regionWindow = new BrowserWindow({
+  // Freeze-frame mode: the screen is pre-captured and painted as an opaque backdrop, so the selection
+  // looks identical over YouTube / hardware-overlay video / fullscreen apps (no reliance on window transparency).
+  const frozen = Boolean(backdropDataUrl);
+  regionBackdropDataUrl = backdropDataUrl;
+
+  const win = new BrowserWindow({
     x: target.bounds.x,
     y: target.bounds.y,
     width: target.bounds.width,
     height: target.bounds.height,
+    show: false,
     frame: false,
-    transparent: true,
+    transparent: !frozen,
     resizable: false,
     movable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     fullscreenable: false,
-    backgroundColor: '#00000000',
+    backgroundColor: frozen ? '#000000' : '#00000000',
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  regionWindow = win;
 
-  regionWindow.setAlwaysOnTop(true, 'screen-saver');
-  regionWindow.once('ready-to-show', () => {
-    if (!regionWindow || regionWindow.isDestroyed()) return;
-    regionWindow.show();
-    regionWindow.focus();
+  win.setAlwaysOnTop(true, 'screen-saver');
+  let shown = false;
+  const showNow = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    win.show();
+    win.focus();
+  };
+  regionWindowShowNow = showNow;
+  win.once('ready-to-show', () => {
+    // Frozen mode waits for the renderer to finish decoding the backdrop (avoids a black flash); 1.5s safety net
+    if (frozen) setTimeout(showNow, 1500);
+    else showNow();
   });
-  loadWindowRoute(regionWindow, 'region', {
+  loadWindowRoute(win, 'region', {
     displayId: String(target.id),
     scale: String(target.scaleFactor),
     autoRecord: autoRecord ? '1' : '0',
+    frozen: frozen ? '1' : '0',
   });
-  regionWindow.on('closed', () => {
-    regionWindow = null;
-    regionSelectorPurpose = 'recording';
+  win.on('closed', () => {
+    if (regionWindow === win) {
+      regionWindow = null;
+      regionBackdropDataUrl = null;
+      regionWindowShowNow = null;
+      regionSelectorPurpose = 'recording';
+    }
   });
+}
+
+let regionOpening = false;
+async function openRegionSelectorWindow(displayId?: number, autoRecord = false) {
+  if (regionOpening) return;
+  regionOpening = true;
+  try {
+    let backdrop: string | null = null;
+    let targetId = displayId;
+    try {
+      const frozen = await captureFrozenDisplay(displayId);
+      backdrop = frozen.previewDataUrl;
+      targetId = frozen.display.id;
+    } catch (err) {
+      console.error('[Recordme] Region backdrop capture failed, using transparent overlay:', err);
+    }
+    createRegionSelectorWindow(targetId, autoRecord, backdrop);
+  } finally {
+    regionOpening = false;
+  }
 }
 
 function createSourceSelectorWindow(tab: 'screen' | 'window' = 'screen') {
@@ -1054,11 +1096,14 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle('window:open-region-selector', (_e, displayId?: number) => {
+  ipcMain.handle('window:open-region-selector', async (_e, displayId?: number) => {
     regionSelectorPurpose = 'recording';
-    createRegionSelectorWindow(displayId, false);
+    await openRegionSelectorWindow(displayId, false);
     return true;
   });
+
+  ipcMain.handle('region:get-backdrop', () => regionBackdropDataUrl);
+  ipcMain.on('region:ready', () => regionWindowShowNow?.());
 
   ipcMain.handle('window:open-source-selector', (_e, tab: 'screen' | 'window' = 'screen') => {
     createSourceSelectorWindow(tab);

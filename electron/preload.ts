@@ -51,6 +51,8 @@ const api = {
     };
   },
   submitRegionSelection: (region: RegionRect | null) => ipcRenderer.send('region:submit', region),
+  getRegionBackdrop: (): Promise<string | null> => ipcRenderer.invoke('region:get-backdrop'),
+  regionReady: () => ipcRenderer.send('region:ready'),
   onRegionSelected: (cb: (region: RegionRect | null) => void): (() => void) => {
     const fn = (_e: Electron.IpcRendererEvent, r: RegionRect | null) => cb(r);
     ipcRenderer.on('region:selected', fn);
