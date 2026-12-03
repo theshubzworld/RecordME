@@ -1,8 +1,8 @@
 {
   "name": "recordme",
   "productName": "Recordme",
-  "version": "1.2.1",
-  "description": "Studio-grade Windows screen recorder with smart auto-zoom, spring cursor effects, keystroke HUD, AI silence removal, and non-destructive editing.",
+  "version": "1.2.2",
+  "description": "Recordme",
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
