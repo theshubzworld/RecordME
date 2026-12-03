@@ -313,7 +313,14 @@ const api = {
     };
   },
 
-  // App Settings & Customizable Global Hotkeys
+  // App Settings, Storage Folders & Customizable Global Hotkeys
+  pickFolder: (title?: string, defaultPath?: string): Promise<string | null> =>
+    ipcRenderer.invoke('dialog:pick-folder', title, defaultPath),
+  getStorageDirs: (): Promise<{ screenshotsDir: string; exportsDir: string; projectsDir: string }> =>
+    ipcRenderer.invoke('storage:get-dirs'),
+  openFolderPath: (dirPath: string): Promise<boolean> => ipcRenderer.invoke('storage:open-dir', dirPath),
+  flattenLegacyScreenshots: (): Promise<{ migrated: number; failed: number }> =>
+    ipcRenderer.invoke('storage:flatten-screenshots'),
   getAppSettings: (): Promise<{ settings: AppSettings; hotkeyStatus: HotkeyStatus }> =>
     ipcRenderer.invoke('settings:get'),
   updateAppSettings: (

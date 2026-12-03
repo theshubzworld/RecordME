@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Keyboard, RotateCcw, Settings, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FolderOpen, Keyboard, Layers, RotateCcw, Settings, X } from 'lucide-react';
 import type { AppSettings, HotkeyStatus, TrayClickAction } from '../../../shared/types';
 import { useEditorStore } from '../../store/editorStore';
 
@@ -84,6 +84,11 @@ function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
 export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [status, setStatus] = useState<HotkeyStatus | null>(null);
+  const [resolvedDirs, setResolvedDirs] = useState<{
+    screenshotsDir: string;
+    exportsDir: string;
+    projectsDir: string;
+  } | null>(null);
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null);
   const showToast = useEditorStore((s) => s.showToast);
 
@@ -99,6 +104,10 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
         setSettings(res.settings);
         setStatus(res.hotkeyStatus);
       })
+      .catch(() => {});
+    window.recodme
+      .getStorageDirs?.()
+      .then(setResolvedDirs)
       .catch(() => {});
   }, [open]);
 
@@ -349,6 +358,113 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                   ))}
                 </div>
               </div>
+            </div>
+          </section>
+
+          {/* Output & Storage Folders Section */}
+          <section className="space-y-2.5 pt-3 border-t border-white/[0.08]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FolderOpen className="w-3.5 h-3.5 text-ambercore-400" />
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Output & Storage Folders
+                </h3>
+              </div>
+              <button
+                onClick={async () => {
+                  const res = await window.recodme.flattenLegacyScreenshots();
+                  if (res.migrated > 0) {
+                    showToast(`Converted ${res.migrated} old screenshot folders into flat PNGs`, 'success');
+                  } else {
+                    showToast('All screenshots are already clean flat PNGs', 'info');
+                  }
+                }}
+                title="Convert older .recodme-shot folders into flat visible PNGs while keeping Paint edits"
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-[10px] font-bold text-ambercore-300 transition"
+              >
+                <Layers className="w-3 h-3" /> Flatten Old Shot Folders → PNGs
+              </button>
+            </div>
+
+            <div className="space-y-2 p-3 rounded-xl studio-card">
+              {(
+                [
+                  [
+                    'screenshotsDir',
+                    'Screenshots Folder (Flat PNGs)',
+                    'All captures save directly as browseable .png images (edits tucked in hidden .recodme-meta)',
+                  ],
+                  [
+                    'exportsDir',
+                    'Video & SRT Exports Folder',
+                    'Default destination for exported MP4 videos, GIFs, snapshots, and .SRT subtitles',
+                  ],
+                  [
+                    'projectsDir',
+                    'Video Projects Folder',
+                    'Where editable .recodme screen recording projects are stored',
+                  ],
+                ] as const
+              ).map(([field, label, hint]) => {
+                const customVal = settings.storage?.[field] || '';
+                const activePath = customVal || resolvedDirs?.[field] || 'Default';
+                return (
+                  <div
+                    key={field}
+                    className="space-y-1.5 pt-2 first:pt-0 first:border-0 border-t border-white/[0.06]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-200">{label}</div>
+                        <div className="text-[10px] text-slate-500">{hint}</div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={async () => {
+                            const picked = await window.recodme.pickFolder(`Select ${label}`, activePath);
+                            if (!picked) return;
+                            await applyPatch({
+                              storage: { ...(settings.storage || {}), [field]: picked },
+                            });
+                            const dirs = await window.recodme.getStorageDirs();
+                            setResolvedDirs(dirs);
+                            showToast(`Updated ${label}`, 'success');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-obsidian-800 hover:bg-ambercore-500 hover:text-white border border-white/10 text-[11px] font-bold text-ambercore-300 transition"
+                        >
+                          Browse…
+                        </button>
+                        <button
+                          onClick={() => activePath && window.recodme.openFolderPath(activePath)}
+                          title="Open folder in Explorer"
+                          className="p-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-slate-300 transition"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                        </button>
+                        {customVal && (
+                          <button
+                            onClick={async () => {
+                              await applyPatch({
+                                storage: { ...(settings.storage || {}), [field]: '' },
+                              });
+                              const dirs = await window.recodme.getStorageDirs();
+                              setResolvedDirs(dirs);
+                              showToast(`Reset ${label} to default`, 'info');
+                            }}
+                            title="Reset to default folder"
+                            className="p-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-slate-400 hover:text-white transition"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-md bg-obsidian-950 border border-white/[0.07] font-mono text-[10px] text-slate-400 truncate">
+                      {activePath}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>

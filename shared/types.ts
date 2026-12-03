@@ -471,6 +471,11 @@ export interface AppSettings {
   trayClickAction: TrayClickAction;
   groqApiKey?: string;           // Saved locally in userData/recodme-settings.json for Groq Whisper subtitles/lyrics
   groqWhisperModel?: GroqWhisperModel;
+  storage?: {
+    screenshotsDir?: string;     // Custom folder for flat PNG screenshots (empty = Videos\Recodme\Screenshots)
+    exportsDir?: string;         // Custom folder for MP4/GIF/SRT exports (empty = Videos\Recodme\Exports)
+    projectsDir?: string;        // Custom folder for .recodme video projects (empty = Videos\Recodme\Projects)
+  };
 }
 
 export interface HotkeyStatus {

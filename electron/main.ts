@@ -31,6 +31,7 @@ import {
   loadProject,
   renameProjectOnDisk,
   saveProject,
+  setProjectStorageOverrides,
 } from './projects';
 import {
   cancelExportSession,
@@ -52,12 +53,14 @@ import {
   duplicateScreenshot,
   exportScreenshotDataUrl,
   finalizeFrozenCrop,
+  flattenLegacyScreenshotFolders,
   getScreenshotsRoot,
   importImageAsScreenshot,
   listScreenshots,
   loadScreenshot,
   renameScreenshotOnDisk,
   saveScreenshot,
+  setScreenshotStorageOverride,
   type FrozenDisplayCapture,
 } from './screenshots';
 import {
@@ -1659,8 +1662,48 @@ function registerIpc() {
   );
 
   // =========================================================================
-  // App Settings & Global Hotkeys IPC
+  // App Settings, Storage Folders & Global Hotkeys IPC
   // =========================================================================
+  const syncStorageOverrides = () => {
+    setScreenshotStorageOverride(appSettings.storage?.screenshotsDir);
+    setProjectStorageOverrides({
+      projectsDir: appSettings.storage?.projectsDir,
+      exportsDir: appSettings.storage?.exportsDir,
+    });
+  };
+  syncStorageOverrides();
+
+  ipcMain.handle('dialog:pick-folder', async (_e, title?: string, defaultPath?: string) => {
+    const res = await dialog.showOpenDialog({
+      title: title || 'Choose Output Folder',
+      defaultPath: defaultPath && fs.existsSync(defaultPath) ? defaultPath : undefined,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    return res.canceled ? null : res.filePaths[0] || null;
+  });
+
+  ipcMain.handle('storage:get-dirs', () => ({
+    screenshotsDir: getScreenshotsRoot(),
+    exportsDir: getExportsRoot(),
+    projectsDir: getProjectsRoot(),
+  }));
+
+  ipcMain.handle('storage:open-dir', (_e, dirPath: string) => {
+    if (dirPath && fs.existsSync(dirPath)) {
+      shell.openPath(dirPath);
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle('storage:flatten-screenshots', () => {
+    const res = flattenLegacyScreenshotFolders();
+    if (editorWindow && !editorWindow.isDestroyed()) {
+      editorWindow.webContents.send('screenshot:library-updated');
+    }
+    return res;
+  });
+
   ipcMain.handle('settings:get', () => ({ settings: appSettings, hotkeyStatus }));
   ipcMain.handle('settings:update', (_e, patch: Partial<AppSettings>) => {
     appSettings = saveAppSettings({
@@ -1670,16 +1713,26 @@ function registerIpc() {
         ...appSettings.hotkeys,
         ...(patch.hotkeys || {}),
       },
+      storage: {
+        ...appSettings.storage,
+        ...(patch.storage || {}),
+      },
     });
+    syncStorageOverrides();
     applyLoginItemSetting(appSettings.launchAtLogin);
     const status = applyGlobalHotkeys();
+    if (editorWindow && !editorWindow.isDestroyed() && patch.storage) {
+      editorWindow.webContents.send('screenshot:library-updated');
+    }
     return { settings: appSettings, hotkeyStatus: status };
   });
   ipcMain.handle('settings:reset', () => {
     appSettings = saveAppSettings({
       ...DEFAULT_APP_SETTINGS,
       hotkeys: { ...DEFAULT_APP_SETTINGS.hotkeys },
+      storage: { ...DEFAULT_APP_SETTINGS.storage },
     });
+    syncStorageOverrides();
     applyLoginItemSetting(appSettings.launchAtLogin);
     const status = applyGlobalHotkeys();
     return { settings: appSettings, hotkeyStatus: status };

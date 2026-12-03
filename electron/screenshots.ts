@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { app, clipboard, desktopCapturer, dialog, nativeImage, screen, shell } from 'electron';
 import { resolveFfmpegPath } from './ffmpeg';
+import { loadAppSettings } from './settings';
 import type {
   RegionRect,
   ScreenshotBeautification,
@@ -26,25 +27,73 @@ export const DEFAULT_SCREENSHOT_BEAUTIFICATION: ScreenshotBeautification = {
   aspectRatio: 'native',
 };
 
+const META_DIR_NAME = '.recodme-meta';
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+let customScreenshotsDirOverride: string | null = null;
+
+export function setScreenshotStorageOverride(screenshotsDir?: string) {
+  customScreenshotsDirOverride = (screenshotsDir || '').trim() || null;
+}
+
 export function getScreenshotsRoot(): string {
-  const root = path.join(app.getPath('videos'), 'Recodme', 'Screenshots');
+  const configured = customScreenshotsDirOverride ?? (loadAppSettings().storage?.screenshotsDir || '').trim();
+  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Screenshots');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
 
 export function getScreenshotExportsRoot(): string {
-  const root = path.join(getScreenshotsRoot(), 'Exports');
+  // Save edited screenshot exports directly in the Screenshots folder (or Exports if preferred)
+  const root = getScreenshotsRoot();
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
 
-function createScreenshotFolder(name?: string): { id: string; folderPath: string; title: string } {
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+function getMetaDir(root = getScreenshotsRoot()): string {
+  const dir = path.join(root, META_DIR_NAME);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+    // Hide the sidecar metadata folder on Windows so Explorer shows ONLY clean PNG screenshots!
+    if (process.platform === 'win32') {
+      execFile('attrib', ['+h', dir], () => {});
+    }
+  }
+  return dir;
+}
+
+function getMetaPathForImage(imageFile: string): string {
+  const parent = path.dirname(imageFile);
+  const metaDir = getMetaDir(parent);
+  return path.join(metaDir, `${path.basename(imageFile)}.json`);
+}
+
+function isLegacyFolderShot(targetPath: string): boolean {
+  try {
+    return fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function buildUniquePngPath(name?: string, root = getScreenshotsRoot()): { id: string; imageFile: string; title: string } {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const localStamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
   const id = `shot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-  const safeName = (name || `Screenshot ${stamp}`).replace(/[<>:"/\\|?*]/g, '-').trim() || `Screenshot ${stamp}`;
-  const folderPath = path.join(getScreenshotsRoot(), `${safeName}-${id.slice(-4)}.recodme-shot`);
-  fs.mkdirSync(folderPath, { recursive: true });
-  return { id, folderPath, title: safeName };
+  const rawName = (name || `Recodme_${localStamp}`)
+    .replace(/\.(png|jpe?g|webp)$/i, '')
+    .replace(/[<>:"/\\|?*]/g, '-')
+    .trim();
+  const base = rawName || `Recodme_${localStamp}`;
+
+  let candidate = path.join(root, `${base}.png`);
+  let suffix = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(root, `${base}_${suffix}.png`);
+    suffix++;
+  }
+  const title = path.basename(candidate, path.extname(candidate));
+  return { id, imageFile: candidate, title };
 }
 
 export function createScreenshotFromPngBuffer(pngBuffer: Buffer, name?: string): ScreenshotProject {
@@ -52,8 +101,7 @@ export function createScreenshotFromPngBuffer(pngBuffer: Buffer, name?: string):
   const size = img.getSize();
   const width = Math.max(1, size.width || 1280);
   const height = Math.max(1, size.height || 720);
-  const { id, folderPath, title } = createScreenshotFolder(name);
-  const imageFile = path.join(folderPath, 'raw.png');
+  const { id, imageFile, title } = buildUniquePngPath(name);
   fs.writeFileSync(imageFile, pngBuffer);
 
   const now = new Date().toISOString();
@@ -62,7 +110,7 @@ export function createScreenshotFromPngBuffer(pngBuffer: Buffer, name?: string):
     name: title,
     createdAt: now,
     updatedAt: now,
-    folderPath,
+    folderPath: imageFile, // Flat PNG path (backward compatible with every Studio IPC!)
     imageFile,
     width,
     height,
@@ -78,28 +126,82 @@ export function saveScreenshot(shot: ScreenshotProject): ScreenshotProject {
     ...shot,
     updatedAt: new Date().toISOString(),
   };
-  if (!fs.existsSync(updated.folderPath)) {
-    fs.mkdirSync(updated.folderPath, { recursive: true });
+
+  // Legacy folder-based .recodme-shot
+  if (isLegacyFolderShot(updated.folderPath)) {
+    fs.writeFileSync(
+      path.join(updated.folderPath, 'shot.json'),
+      JSON.stringify(updated, null, 2),
+      'utf-8'
+    );
+    return updated;
   }
-  fs.writeFileSync(
-    path.join(updated.folderPath, 'shot.json'),
-    JSON.stringify(updated, null, 2),
-    'utf-8'
-  );
+
+  // Flat ShareX-style PNG with hidden .recodme-meta/<file>.json sidecar
+  const imgPath = updated.imageFile || updated.folderPath;
+  if (imgPath && fs.existsSync(imgPath)) {
+    updated.folderPath = imgPath;
+    updated.imageFile = imgPath;
+    const metaPath = getMetaPathForImage(imgPath);
+    fs.writeFileSync(metaPath, JSON.stringify(updated, null, 2), 'utf-8');
+  }
   return updated;
 }
 
-export function loadScreenshot(folderPath: string): ScreenshotProject | null {
-  const file = path.join(folderPath, 'shot.json');
-  if (!fs.existsSync(file)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as ScreenshotProject;
-    parsed.folderPath = folderPath;
-    if (!fs.existsSync(parsed.imageFile)) {
-      const candidate = path.join(folderPath, 'raw.png');
-      if (fs.existsSync(candidate)) parsed.imageFile = candidate;
+export function loadScreenshot(targetPath: string): ScreenshotProject | null {
+  if (!targetPath || !fs.existsSync(targetPath)) return null;
+
+  // 1. Legacy .recodme-shot folder
+  if (isLegacyFolderShot(targetPath)) {
+    const file = path.join(targetPath, 'shot.json');
+    if (!fs.existsSync(file)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as ScreenshotProject;
+      parsed.folderPath = targetPath;
+      if (!fs.existsSync(parsed.imageFile)) {
+        const candidate = path.join(targetPath, 'raw.png');
+        if (fs.existsSync(candidate)) parsed.imageFile = candidate;
+      }
+      return parsed;
+    } catch {
+      return null;
     }
-    return parsed;
+  }
+
+  // 2. Flat image file (.png/.jpg/.webp) with optional hidden .recodme-meta sidecar
+  const ext = path.extname(targetPath).toLowerCase();
+  if (!IMAGE_EXTS.has(ext)) return null;
+
+  const metaPath = getMetaPathForImage(targetPath);
+  if (fs.existsSync(metaPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as ScreenshotProject;
+      parsed.folderPath = targetPath;
+      parsed.imageFile = targetPath;
+      return parsed;
+    } catch {
+      // fall through to rebuild clean metadata from image
+    }
+  }
+
+  try {
+    const stat = fs.statSync(targetPath);
+    const img = nativeImage.createFromPath(targetPath);
+    const sz = img.getSize();
+    const title = path.basename(targetPath, ext);
+    return {
+      id: `shot-flat-${Buffer.from(path.basename(targetPath)).toString('hex').slice(0, 12)}`,
+      name: title,
+      createdAt: stat.birthtime.toISOString(),
+      updatedAt: stat.mtime.toISOString(),
+      folderPath: targetPath,
+      imageFile: targetPath,
+      width: Math.max(1, sz.width || 1280),
+      height: Math.max(1, sz.height || 720),
+      crop: null,
+      annotations: [],
+      beautification: { ...DEFAULT_SCREENSHOT_BEAUTIFICATION },
+    };
   } catch {
     return null;
   }
@@ -123,40 +225,94 @@ export function listScreenshots(): ScreenshotSummary[] {
   const root = getScreenshotsRoot();
   const entries = fs.readdirSync(root, { withFileTypes: true });
   const results: ScreenshotSummary[] = [];
+
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === 'Exports') continue;
-    const folderPath = path.join(root, entry.name);
-    const shot = loadScreenshot(folderPath);
-    if (!shot) continue;
-    results.push({
-      id: shot.id,
-      name: shot.name,
-      folderPath: shot.folderPath,
-      imageFile: shot.imageFile,
-      updatedAt: shot.updatedAt,
-      width: shot.width,
-      height: shot.height,
-      sizeBytes: getFolderSizeBytes(folderPath),
-    });
+    if (entry.name === 'Exports' || entry.name === META_DIR_NAME) continue;
+    const fullPath = path.join(root, entry.name);
+
+    if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!IMAGE_EXTS.has(ext)) continue;
+      const shot = loadScreenshot(fullPath);
+      if (!shot) continue;
+      let sizeBytes = 0;
+      try {
+        sizeBytes = fs.statSync(fullPath).size;
+      } catch {
+        // ignore
+      }
+      results.push({
+        id: shot.id,
+        name: shot.name,
+        folderPath: shot.folderPath,
+        imageFile: shot.imageFile,
+        updatedAt: shot.updatedAt,
+        width: shot.width,
+        height: shot.height,
+        sizeBytes,
+      });
+    } else if (entry.isDirectory()) {
+      // Legacy .recodme-shot folder support
+      const shot = loadScreenshot(fullPath);
+      if (!shot) continue;
+      results.push({
+        id: shot.id,
+        name: shot.name,
+        folderPath: shot.folderPath,
+        imageFile: shot.imageFile,
+        updatedAt: shot.updatedAt,
+        width: shot.width,
+        height: shot.height,
+        sizeBytes: getFolderSizeBytes(fullPath),
+      });
+    }
   }
   return results.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
-export function renameScreenshotOnDisk(folderPath: string, newName: string): ScreenshotProject | null {
-  const shot = loadScreenshot(folderPath);
+export function renameScreenshotOnDisk(targetPath: string, newName: string): ScreenshotProject | null {
+  const shot = loadScreenshot(targetPath);
   if (!shot) return null;
   const cleaned = newName.trim();
   if (!cleaned) return shot;
+
+  // Legacy folder
+  if (isLegacyFolderShot(targetPath)) {
+    shot.name = cleaned;
+    return saveScreenshot(shot);
+  }
+
+  // Flat PNG: actually rename the visible file + sidecar so Explorer matches!
+  const ext = path.extname(targetPath) || '.png';
+  const safeBase = cleaned.replace(/[<>:"/\\|?*]/g, '-').trim();
+  if (!safeBase) return shot;
+  const dir = path.dirname(targetPath);
+  const oldMeta = getMetaPathForImage(targetPath);
+  let nextPath = path.join(dir, `${safeBase}${ext}`);
+  if (nextPath.toLowerCase() !== targetPath.toLowerCase() && fs.existsSync(nextPath)) {
+    nextPath = path.join(dir, `${safeBase}_${Date.now().toString().slice(-4)}${ext}`);
+  }
+  if (nextPath !== targetPath) {
+    try {
+      fs.renameSync(targetPath, nextPath);
+      if (fs.existsSync(oldMeta)) {
+        fs.rmSync(oldMeta, { force: true });
+      }
+    } catch {
+      nextPath = targetPath;
+    }
+  }
   shot.name = cleaned;
+  shot.folderPath = nextPath;
+  shot.imageFile = nextPath;
   return saveScreenshot(shot);
 }
 
-export function duplicateScreenshot(folderPath: string): ScreenshotProject | null {
-  const orig = loadScreenshot(folderPath);
-  if (!orig) return null;
-  const { id, folderPath: destDir, title } = createScreenshotFolder(`${orig.name} Copy`);
-  fs.cpSync(folderPath, destDir, { recursive: true });
-  const imageFile = path.join(destDir, path.basename(orig.imageFile));
+export function duplicateScreenshot(targetPath: string): ScreenshotProject | null {
+  const orig = loadScreenshot(targetPath);
+  if (!orig || !fs.existsSync(orig.imageFile)) return null;
+  const { id, imageFile: destFile, title } = buildUniquePngPath(`${orig.name} Copy`);
+  fs.copyFileSync(orig.imageFile, destFile);
   const now = new Date().toISOString();
   const cloned: ScreenshotProject = {
     ...orig,
@@ -164,26 +320,34 @@ export function duplicateScreenshot(folderPath: string): ScreenshotProject | nul
     name: title,
     createdAt: now,
     updatedAt: now,
-    folderPath: destDir,
-    imageFile: fs.existsSync(imageFile) ? imageFile : orig.imageFile,
+    folderPath: destFile,
+    imageFile: destFile,
   };
   return saveScreenshot(cloned);
 }
 
-export async function deleteScreenshot(folderPath: string): Promise<boolean> {
+export async function deleteScreenshot(targetPath: string): Promise<boolean> {
   const root = path.resolve(getScreenshotsRoot());
-  const target = path.resolve(folderPath);
+  const target = path.resolve(targetPath);
   if (!target.startsWith(root + path.sep) || !fs.existsSync(target)) {
     return false;
   }
+
+  const isLegacyDir = isLegacyFolderShot(target);
+  const metaPath = isLegacyDir ? null : getMetaPathForImage(target);
+
   for (let attempt = 0; attempt < 12; attempt++) {
     try {
       await fs.promises.rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 80 });
-      if (!fs.existsSync(target)) return true;
+      if (!fs.existsSync(target)) {
+        if (metaPath && fs.existsSync(metaPath)) fs.rmSync(metaPath, { force: true });
+        return true;
+      }
     } catch {
       if (attempt === 11) {
         try {
           await shell.trashItem(target);
+          if (metaPath && fs.existsSync(metaPath)) fs.rmSync(metaPath, { force: true });
           return !fs.existsSync(target);
         } catch {
           return false;
@@ -193,6 +357,40 @@ export async function deleteScreenshot(folderPath: string): Promise<boolean> {
     }
   }
   return !fs.existsSync(target);
+}
+
+/**
+ * 1-click converter that flattens legacy `.recodme-shot` folders into clean visible `.png` files
+ * right in the Screenshots folder while preserving all non-destructive Paint edits in `.recodme-meta/`.
+ */
+export function flattenLegacyScreenshotFolders(): { migrated: number; failed: number } {
+  const root = getScreenshotsRoot();
+  const entries = fs.readdirSync(root, { withFileTypes: true });
+  let migrated = 0;
+  let failed = 0;
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name === 'Exports' || entry.name === META_DIR_NAME) continue;
+    const legacyDir = path.join(root, entry.name);
+    const shot = loadScreenshot(legacyDir);
+    if (!shot || !fs.existsSync(shot.imageFile)) continue;
+    try {
+      const { imageFile: flatPng } = buildUniquePngPath(shot.name, root);
+      fs.copyFileSync(shot.imageFile, flatPng);
+      const nextShot: ScreenshotProject = {
+        ...shot,
+        folderPath: flatPng,
+        imageFile: flatPng,
+      };
+      saveScreenshot(nextShot);
+      fs.rmSync(legacyDir, { recursive: true, force: true });
+      migrated++;
+    } catch {
+      failed++;
+    }
+  }
+
+  return { migrated, failed };
 }
 
 /**

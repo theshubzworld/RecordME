@@ -11,14 +11,26 @@ import {
   DEFAULT_WEBCAM,
 } from '../shared/presets';
 
+import { loadAppSettings } from './settings';
+
+let customProjectsDirOverride: string | null = null;
+let customExportsDirOverride: string | null = null;
+
+export function setProjectStorageOverrides(opts: { projectsDir?: string; exportsDir?: string }) {
+  customProjectsDirOverride = (opts.projectsDir || '').trim() || null;
+  customExportsDirOverride = (opts.exportsDir || '').trim() || null;
+}
+
 export function getProjectsRoot(): string {
-  const root = path.join(app.getPath('videos'), 'Recodme', 'Projects');
+  const configured = customProjectsDirOverride ?? (loadAppSettings().storage?.projectsDir || '').trim();
+  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Projects');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }
 
 export function getExportsRoot(): string {
-  const root = path.join(app.getPath('videos'), 'Recodme', 'Exports');
+  const configured = customExportsDirOverride ?? (loadAppSettings().storage?.exportsDir || '').trim();
+  const root = configured || path.join(app.getPath('videos'), 'Recodme', 'Exports');
   fs.mkdirSync(root, { recursive: true });
   return root;
 }

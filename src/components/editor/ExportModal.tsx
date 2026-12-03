@@ -16,10 +16,12 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
+  const [outputDir, setOutputDir] = useState<string>('');
   const cancelRef = useRef({ cancelled: false });
 
   useEffect(() => {
     if (!open) return;
+    window.recodme.getExportsDir().then(setOutputDir).catch(() => {});
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !exporting) {
         e.preventDefault();
@@ -207,6 +209,39 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
                 <option value="high">High</option>
                 <option value="studio">Studio Master</option>
               </select>
+            </div>
+          </div>
+
+          {/* Output Folder Selector */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-400">Output Folder</span>
+              <button
+                disabled={exporting}
+                onClick={async () => {
+                  const picked = await window.recodme.pickFolder('Select Video Exports Folder', outputDir);
+                  if (!picked) return;
+                  const res = await window.recodme.getAppSettings();
+                  await window.recodme.updateAppSettings({
+                    storage: { ...(res.settings.storage || {}), exportsDir: picked },
+                  });
+                  setOutputDir(picked);
+                }}
+                className="text-ambercore-400 hover:text-ambercore-300 font-bold disabled:opacity-50"
+              >
+                Change Folder…
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-obsidian-950 border border-white/10">
+              <span className="font-mono text-[11px] text-slate-300 truncate">{outputDir || 'Default Exports'}</span>
+              <button
+                type="button"
+                onClick={() => outputDir && window.recodme.openFolderPath(outputDir)}
+                title="Open output folder"
+                className="text-slate-400 hover:text-white shrink-0"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 

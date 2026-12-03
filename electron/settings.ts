@@ -20,6 +20,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   trayClickAction: 'area-screenshot',
   groqApiKey: '',
   groqWhisperModel: 'whisper-large-v3-turbo',
+  storage: {
+    screenshotsDir: '',
+    exportsDir: '',
+    projectsDir: '',
+  },
 };
 
 function readEnvVar(name: string): string {
@@ -89,6 +94,10 @@ export function loadAppSettings(): AppSettings {
       hotkeys: {
         ...DEFAULT_APP_SETTINGS.hotkeys,
         ...(raw.hotkeys || {}),
+      },
+      storage: {
+        ...DEFAULT_APP_SETTINGS.storage,
+        ...(raw.storage || {}),
       },
     };
   } catch {
