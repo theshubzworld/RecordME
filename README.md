@@ -1,192 +1,336 @@
-<p align="center">
-  <img src="public/brand/readme-banner.png" alt="Recordme — Screen recorder, instant snip, paint studio & WinRT OCR for Windows" width="100%">
-</p>
+<div align="center">
 
-<h3 align="center">Free, Windows-first screen recorder, ShareX-instant screenshot &amp; paint studio, offline WinRT OCR, and motion video editor. No account, no subscription.</h3>
+<img src="public/brand/readme-banner.png" alt="Recordme — Screen recorder, instant snip, paint studio and offline OCR for Windows" width="100%">
 
-<p align="center">
-  <a href="https://github.com/theshubzworld/RecordME/releases/latest"><strong>⬇ Download for Windows 10 / 11</strong></a><br>
-  <sub>Unsigned Windows builds may show a SmartScreen prompt: click <em>More info</em> → <em>Run anyway</em>, or build locally with <code>npm run package:win</code>.</sub>
-</p>
+<br>
+
+### Record. Snap. Annotate. Extract text.
+**A free, Windows-first capture studio that lives in your system tray, with no account and no subscription.**
+
+<br>
+
+<a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-6d4aff?style=for-the-badge" alt="Download for Windows"></a>
+
+<br>
+
+[![Latest release](https://img.shields.io/github/v/release/theshubzworld/RecordME?style=flat-square&color=8b6eff&label=release)](https://github.com/theshubzworld/RecordME/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/theshubzworld/RecordME/total?style=flat-square&color=38bdf8)](https://github.com/theshubzworld/RecordME/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-6d4aff?style=flat-square)](https://github.com/theshubzworld/RecordME/releases)
+[![Built with](https://img.shields.io/badge/Electron%20%2B%20React%20%2B%20FFmpeg-8b6eff?style=flat-square)](#-building-from-source)
+[![License](https://img.shields.io/badge/license-Apache%202.0-10b981?style=flat-square)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-38bdf8?style=flat-square)](#-contributing)
+
+<br>
+
+[**Why Recordme**](#-why-recordme) ·
+[**Quick start**](#-quick-start) ·
+[**Features**](#-features) ·
+[**Shortcuts**](#-keyboard-shortcuts) ·
+[**Folders**](#-where-your-files-go) ·
+[**Lyrics & subtitles**](#-subtitles--lyrics-with-groq-whisper) ·
+[**Privacy**](#-privacy-by-design) ·
+[**Build**](#-building-from-source)
+
+</div>
+
+<sub>
+
+> Unsigned Windows builds may show a SmartScreen prompt the first time you run the installer. Click **More info → Run anyway**, or build it yourself with `npm run package:win`.
+
+</sub>
 
 ---
 
-## ✨ Overview
+## ✨ Why Recordme
 
-**Recordme** is an open-source desktop capture and studio companion for Windows 10 and 11. It lives quietly in your **Windows System Tray** until you call on it—press `PrtSc` to snap and copy an area in under 5 ms, press `Ctrl+Shift+T` to extract on-screen text offline in ~65 ms via native Windows WinRT OCR, press `Ctrl+Shift+V` for instant silent screen recording (no bar popup), or press `Ctrl+Shift+R` whenever you need the floating screen-recording bar.
+Recordme sits quietly in your **Windows system tray** until you need it. One keypress takes a screenshot, copies on-screen text, or starts a polished screen recording. Then a full editor opens when you want to refine the result.
 
-Record crisp cursor-free videos with **smart auto-zoom, spring cursor effects, Keystroke HUD, 15 curated Mesh/Editorial Light/Deep Studio frames, multi-track non-destructive editing, and Groq Whisper word-synced lyrics & subtitles**—all in one local app with zero account required.
+| You want to… | Press | What happens |
+| :-- | :-: | :-- |
+| 📸 Grab part of the screen | `PrtSc` | Freeze-frame, drag, release. The PNG is on your clipboard in under 5 ms. |
+| 🔍 Copy text from anywhere | `Ctrl+Shift+T` | Drag over text and it lands on your clipboard in about 65 ms, fully offline. |
+| 🎯 Record just one area | `Ctrl+Shift+A` | A resizable box opens. Press `Enter` and recording starts instantly. |
+| ⚡ Record the whole screen | `Ctrl+Shift+V` | Starts immediately with no bar and no countdown. Press again to stop. |
+| 🎬 Edit your recording | — | Auto-zoom, cursor effects, backdrops, captions and export in the Studio editor. |
 
-### Recordme vs Screen Studio & ShareX
+### Recordme at a glance
 
-| | Recordme | Screen Studio | ShareX |
-| --- | --- | --- | --- |
-| Price | Free & open source | Paid subscription / license | Free & open source |
+| | **Recordme** | Screen Studio | ShareX |
+| :-- | :-: | :-: | :-: |
+| Price | **Free, open source** | Paid license | Free, open source |
 | Platform | Windows 10 / 11 | macOS only | Windows |
-| Instant Snip + Corner Toast + Paint | Yes (`< 5 ms` crop + 13 tools) | No | Yes |
-| Offline Native WinRT OCR | Yes (`~65 ms`, 0 MB models) | No | Via external/Windows OCR |
-| Auto-Zoom, Spring Cursors & Motion Editor | Yes (full timeline + 15 Mesh frames) | Yes | No |
-| Word-Synced Lyrics / Subtitles (Groq Whisper) | Yes (`v3-turbo` / `v3-large` + `.SRT`) | Captions | No |
-| Account required | No | License key | No |
-
-<p align="center">
-  <a href="https://github.com/theshubzworld/RecordME/releases"><img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-6d4aff?style=flat-square" alt="Windows 10 / 11"></a>
-  <a href="#-building-from-source"><img src="https://img.shields.io/badge/Built%20With-Electron%20%2B%20React%20%2B%20FFmpeg-8b6eff?style=flat-square" alt="Tech Stack"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-10b981?style=flat-square" alt="Apache 2.0 License"></a>
-  <a href="#-contributing"><img src="https://img.shields.io/badge/PRs-Welcome-38bdf8?style=flat-square" alt="PRs Welcome"></a>
-</p>
-
-<p align="center">
-  <a href="#-key-features">Features</a> &nbsp;•&nbsp;
-  <a href="#-keyboard-shortcuts">Shortcuts</a> &nbsp;•&nbsp;
-  <a href="#-groq-whisper-subtitles--lyrics">Groq Lyrics</a> &nbsp;•&nbsp;
-  <a href="#-privacy-by-architecture">Privacy</a> &nbsp;•&nbsp;
-  <a href="#-building-from-source">Build &amp; .exe</a> &nbsp;•&nbsp;
-  <a href="#-contributing">Contributing</a>
-</p>
+| Instant snip, corner toast and paint tools | ✅ (13 tools) | ❌ | ✅ |
+| Offline native Windows OCR | ✅ (~65 ms) | ❌ | via Windows OCR |
+| Auto-zoom, spring cursors and motion editor | ✅ | ✅ | ❌ |
+| Word-synced lyrics and subtitles | ✅ (Groq Whisper) | captions | ❌ |
+| Account required | **No** | License key | No |
 
 ---
 
-## ⚡ Key Features
+## 🚀 Quick start
 
-- 📸 **ShareX-Instant Freeze-Frame Screenshots (Flat PNGs)**: Press `PrtSc` or `Ctrl+Shift+2` from any app to freeze your display, aim with a 4× pixel loupe (`#HEX` + coordinates), and release—your lossless PNG saves directly into `Recordme\Screenshots` as a visible flat `.png` file, copies to the Windows clipboard in `< 5 ms`, and pops a bottom-right preview toast (**Edit / Paint**, **OCR**, **Copy**, **Folder**, **Delete**).
-- 🎨 **13-Tool Non-Destructive Paint & Redact Studio**: Annotate any capture or clipboard image (`Ctrl+V` on Home) with Select, Freehand Pen, Translucent Highlighter, Curved/Straight Arrows, Line, Rectangle, Circle/Ellipse, Inline Text, Auto-Numbered Step Badges (`1, 2, 3`), **Hide/Redact** (Blur, Pixelate, Blackout), Spotlight Focus, Non-Destructive Crop, and Eraser.
-- ✨ **15 Curated Studio Backdrops & 1-Click Beautify**: Wrap raw screenshots or screen recordings in **Vibrant Mesh** (*Sequoia Sunset, Indigo Bloom, Pacific Glass, Warm Peach, Emerald Lagoon*), **Editorial Light** (*Alabaster Mist, Cotton Sky, Warm Linen, Nordic Frost, Sage Porcelain*), **Deep Studio** (*Obsidian Violet, Midnight Sapphire, Northern Lights, Velvet Plum, Graphite Pro*), or **8 Solid Studio Swatches**, paired with macOS, Browser, Phone, or Violet Rim frames.
-- 🔍 **~65 ms Offline Windows Native WinRT OCR**: Press `Ctrl+Shift+T` anywhere to drag over code, error dialogs, PDFs, or video frames and copy clean text straight to your clipboard via a resident Windows `OcrEngine` worker—100% offline, zero extra model downloads.
-- 🎬 **Studio Screen Recorder & Motion Video Editor**: Capture full screen, window, or custom region (`gdigrab -draw_mouse 0` + system audio loopback + mic + webcam + capture-hidden Teleprompter) with instant zero-bar recording (`Ctrl+Shift+V`), automatic click/dwell zooms, cursor-following gimbal pan, 6 custom vector cursors, Keystroke HUD, dynamic webcam scenes (or attach any external facecam video), and batch MP4 + 2-pass GIF export.
-- 🎙️ **Groq Whisper Subtitles & Song Lyrics**: Generate word-level synced subtitles and song lyrics in ~0.4–2s with **`whisper-large-v3-turbo`** or **`whisper-large-v3`** (great for English, Hindi, Urdu, Punjabi, and Hinglish lyrics), rendered with multi-line 9:16 **Lyrics Pop**, **Karaoke Pill**, **Fade**, or **Classic** styles plus `.SRT` export and optional offline `whisper.cpp` CLI fallback.
-- 🔇 **AI Audio Polish & Silence Removal**: Automatic WebAudio silence cutting, FFmpeg mic noise reduction (`highpass + afftdn`) and voice normalization (`speechnorm`), plus background music mixing with FFmpeg `sidechaincompress` **Auto-Duck Under Voice**.
-- 🪟 **Silent Tray Mode, Custom Output Folders & Dual Themes**: Stays cleanly in the Windows System Tray (`npm run start:tray`), lets you pick any drive/base folder while auto-organizing `Recordme\Screenshots`, `Recordme\Exports`, and `Recordme\Projects`, offers customizable global hotkeys + an in-app **How to Use Guide (`?`)**, and includes **Obsidian Dark** & **Alabaster Light** themes.
+1. **Download** `Recordme Setup x.y.z.exe` from the [latest release](https://github.com/theshubzworld/RecordME/releases/latest).
+2. **Run the installer.** You can pick the install folder, and it adds Desktop and Start Menu shortcuts.
+3. **Close the window.** Recordme keeps running in the system tray, so your hotkeys stay ready.
+4. Press `PrtSc`, `Ctrl+Shift+A` or `Ctrl+Shift+V` from any app.
+
+> 💡 Press **`?`** inside Studio any time for the built-in **How to Use & Shortcuts** guide. Every hotkey can be rebound in **Settings ⚙️**.
 
 ---
 
-## ⌨️ Keyboard Shortcuts
+## 🧰 Features
 
-All global hotkeys can be customized or disabled in **Settings (⚙️)**. Press **`?`** anywhere inside Studio to open the interactive **How to Use & Shortcuts Guide**.
+### 📸 Screenshots and Paint Studio
 
-### Global Windows Hotkeys (Work From Any App)
+- **Freeze-frame capture.** The screen freezes, so menus and tooltips stay put. A 4× pixel loupe shows `#HEX` colour and coordinates.
+- **Corner toast.** A preview appears bottom-right with **Edit**, **OCR**, **Copy**, **Folder** and **Delete**.
+- **Flat PNG files.** Every screenshot is a normal `.png` in your folder. Annotation data lives in a hidden sidecar, so edits stay non-destructive.
+- **13 annotation tools:** Select, Pen, Highlighter, Arrow, Line, Rectangle, Ellipse, Text, numbered Step Badges, Hide/Redact (blur, pixelate or blackout), Spotlight, Crop and Eraser.
+- **Clipboard to canvas.** Press `Ctrl+V` on the Home screen to annotate any copied image.
+
+### ✨ Beautify and backdrops
+
+Wrap screenshots or recordings in a backdrop with rounded corners and a soft shadow.
+
+| Collection | Palettes |
+| :-- | :-- |
+| **Vibrant Mesh** | Sequoia Sunset · Indigo Bloom · Pacific Glass · Warm Peach · Emerald Lagoon |
+| **Editorial Light** | Alabaster Mist · Cotton Sky · Warm Linen · Nordic Frost · Sage Porcelain |
+| **Deep Studio** | Obsidian Violet · Midnight Sapphire · Northern Lights · Velvet Plum · Graphite Pro |
+| **Solid** | 8 studio swatches |
+
+Pair any backdrop with a macOS, Browser, Phone or Violet-rim device frame.
+
+### 🔍 Offline OCR
+
+Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Recognition runs on a resident Windows `OcrEngine` worker, so nothing is uploaded and no model is downloaded.
+
+### 🎬 Screen recording
+
+- **Three ways to start:** Instant (`Ctrl+Shift+V`), Area Resizer (`Ctrl+Shift+A`), or the floating Recording Bar (`Ctrl+Shift+R`) for screen, window or region with mic, webcam and countdown options.
+- **Cursor-free capture.** FFmpeg `gdigrab -draw_mouse 0` records without the OS cursor. Recordme draws its own smooth vector cursor instead, so you never get a doubled pointer.
+- **Everything in one take:** system audio loopback, microphone, webcam, and a capture-hidden teleprompter.
+- **Telemetry.** Clicks, cursor movement and keystrokes are recorded so the editor can react to them later.
+
+### 🎞️ Motion editor
+
+- **Smart auto-zoom** from clicks and dwells, with cursor-following pan and 6 vector cursors.
+- **Keystroke HUD**, spring cursor effects and dynamic webcam scenes (or attach any external facecam video).
+- **Multi-track timeline.** Split, trim, speed-ramp, blur regions, annotations, cut, copy, paste, undo and redo.
+- **Export** to MP4 or a 2-pass GIF, in several aspect ratios at once (16:9, 9:16, 1:1).
+
+### 🎙️ Audio and AI polish
+
+- **Subtitles and lyrics** through Groq Whisper (see [below](#-subtitles--lyrics-with-groq-whisper)).
+- **Silence removal**, mic noise reduction (`highpass + afftdn`) and voice normalisation (`speechnorm`).
+- **Background music** with `sidechaincompress` auto-duck under your voice.
+
+### 🪟 Tray, themes and settings
+
+- Runs silently in the tray (`npm run start:tray`), with an optional start-with-Windows toggle.
+- Choose what a tray left-click does: Area Shot, Area Record, Instant Record, Record Bar or Studio.
+- **Obsidian Dark** and **Alabaster Light** themes.
+- Pick any base folder and Recordme creates `Recordme\Screenshots`, `Exports` and `Projects` for you.
+
+---
+
+## ⌨️ Keyboard shortcuts
+
+Global hotkeys work from any app and are all rebindable in **Settings ⚙️**.
 
 | Shortcut | Alternate | Action |
-| --- | --- | --- |
-| `Ctrl+Shift+2` | `PrtSc` | Instant Area Screenshot → auto-copies PNG to clipboard + corner toast |
-| `Ctrl+Shift+3` | `Ctrl+PrtSc` | Instant Full-Screen Screenshot → auto-copies PNG to clipboard |
-| `Ctrl+Shift+4` | `Shift+PrtSc` | Area Screenshot → open straight into Paint Studio |
-| `Ctrl+Shift+T` | — | Area OCR → extract on-screen text (`~65 ms`) & copy to clipboard |
-| `Ctrl+Shift+A` | — | **Area Resizer → Start Recording** (adjust capture box, hit `Enter` to record; press again to stop) |
-| `Ctrl+Shift+V` | — | **Instant Start / Stop Screen Recording** (silent — no Recording Bar popup) |
-| `Ctrl+Shift+R` | — | Show / hide floating Recording Bar (or stop active recording) |
-| `Ctrl+Shift+E` | — | Open / focus Recordme Studio & Library from System Tray |
-| `Esc` | — | Cancel active Snip or OCR overlay |
+| :-- | :-: | :-- |
+| `Ctrl+Shift+2` | `PrtSc` | Area screenshot, copied to clipboard with a corner toast |
+| `Ctrl+Shift+3` | `Ctrl+PrtSc` | Full-screen screenshot, copied to clipboard |
+| `Ctrl+Shift+4` | `Shift+PrtSc` | Area screenshot opened straight in Paint Studio |
+| `Ctrl+Shift+T` | — | Area OCR: extract on-screen text to clipboard |
+| `Ctrl+Shift+A` | — | **Area Resizer.** Adjust the box, press `Enter`, recording starts. Press again to stop. |
+| `Ctrl+Shift+V` | — | **Instant record** (silent, no bar). Press again to stop. |
+| `Ctrl+Shift+R` | — | Show or hide the Recording Bar, or stop an active recording |
+| `Ctrl+Shift+E` | — | Open Recordme Studio and Library |
+| `Esc` | — | Cancel any snip, OCR or resizer overlay |
 
 <details>
-<summary><strong>Paint Studio &amp; Video Editor Shortcuts</strong></summary>
+<summary><b>🎨 Paint Studio shortcuts</b></summary>
 
-**Paint Studio**
-- `V` / `P` / `H` — Select · Freehand Pen · Highlighter
-- `A` / `L` / `R` / `O` — Arrow · Line · Rectangle · Circle / Ellipse
-- `T` / `N` / `B` / `S` / `C` / `E` — Text · Step Numbers · Hide/Blur · Spotlight · Crop · Eraser
-- `Ctrl+C` — Copy selected shape (or copy whole annotated screenshot if none selected)
-- `Ctrl+Shift+C` — Always copy full annotated image to clipboard
-- `Ctrl+V` / `Ctrl+D` / `Ctrl+Z` / `Ctrl+Y` / `Ctrl+S` / `Del`
+<br>
 
-**Video Motion Editor**
-- `Space` — Play / Pause · `←` / `→` — Scrub ±0.25s (`Shift` for ±2s)
-- `Alt + Click` — Add or retarget Zoom focus directly on the preview
-- `C` / `Z` / `T` / `S` — Split clip · Add Zoom · Add Trim Cut · Add 2× Speed
-- `Ctrl+X` / `Ctrl+C` / `Ctrl+V` / `Ctrl+D` / `Ctrl+Z` / `Ctrl+Y` / `Ctrl+S` / `Del` / `?`
+| Keys | Action |
+| :-- | :-- |
+| `V` `P` `H` | Select · Pen · Highlighter |
+| `A` `L` `R` `O` | Arrow · Line · Rectangle · Ellipse |
+| `T` `N` `B` `S` `C` `E` | Text · Step badges · Hide/Blur · Spotlight · Crop · Eraser |
+| `Ctrl+C` | Copy the selected shape, or the whole image if nothing is selected |
+| `Ctrl+Shift+C` | Always copy the full annotated image |
+| `Ctrl+V` · `Ctrl+D` | Paste · Duplicate |
+| `Ctrl+Z` · `Ctrl+Y` | Undo · Redo |
+| `Ctrl+S` · `Del` | Save · Delete selected |
+
+</details>
+
+<details>
+<summary><b>🎬 Video editor shortcuts</b></summary>
+
+<br>
+
+| Keys | Action |
+| :-- | :-- |
+| `Space` | Play / pause |
+| `←` `→` | Scrub ±0.25 s (`Shift` for ±2 s) |
+| `Alt+Click` | Add or retarget a zoom on the preview |
+| `C` `Z` `T` `S` | Split clip · Add zoom · Add trim cut · Add 2× speed |
+| `Ctrl+X` `Ctrl+C` `Ctrl+V` `Ctrl+D` | Cut · Copy · Paste at playhead · Duplicate |
+| `Ctrl+Z` `Ctrl+Y` `Ctrl+S` | Undo · Redo · Save |
+| `Del` | Delete the selected item |
+| `?` | Toggle the How to Use guide |
 
 </details>
 
 ---
 
-## 🎙️ Groq Whisper Subtitles & Lyrics
+## 📁 Where your files go
 
-Recordme includes fast cloud transcription for **subtitles and song lyrics** using **Groq Whisper** (free API key at [console.groq.com/keys](https://console.groq.com/keys)).
+By default everything lives under `%USERPROFILE%\Videos\Recordme\`:
 
-1. Copy `.env.example` to `.env` in the project root (or next to the packaged `.exe`):
+```text
+Videos\Recordme\
+├── Screenshots\    ← flat, visible .png files (annotation data in a hidden .recodme-meta\)
+├── Exports\        ← MP4, GIF, snapshots and .SRT files
+└── Projects\       ← editable video projects (*.recodme)
+```
+
+Open **Settings ⚙️ → Output & Storage Folders** to:
+
+- **Pick Base Folder…** to move all three at once. Recordme creates `Recordme\Screenshots`, `Exports` and `Projects` inside whatever you choose.
+- **Browse…** to change a single folder, or **Reset** to go back to the default.
+- **Flatten Old Shot Folders → PNGs** to convert screenshots from older versions into plain PNG files.
+
+Settings are stored in `%APPDATA%\recordme\recordme-settings.json`. If you used an earlier build, your hotkeys, folders and API key are migrated automatically on first launch.
+
+---
+
+## 🎙️ Subtitles & lyrics with Groq Whisper
+
+Generate word-synced subtitles and song lyrics in roughly 0.4 to 2 seconds. You'll need a free API key from [console.groq.com/keys](https://console.groq.com/keys).
+
+1. Add your key. Either copy `.env.example` to `.env` (project root, or next to the packaged `.exe`):
    ```env
    GROQ_API_KEY=your_groq_api_key_here
    ```
-   *(Or paste your key once inside **AI & Audio → Subtitles & Lyrics (Groq)** — it saves locally in `%APPDATA%\recordme\recordme-settings.json`.)*
-2. Open any recorded or imported video and go to the **AI & Audio** tab.
-3. Choose **`v3 Turbo (Fast)`** for speech or **`v3 Large (Best Lyrics)`** for songs, Hindi/Urdu/Punjabi, or multilingual vocals.
-4. *(Optional)* Add a style hint like `Romanized Hinglish lyrics`, then click **Generate Subtitles / Lyrics**.
+   or paste it once under **AI & Audio → Subtitles & Lyrics (Groq)**.
+2. Open a recorded or imported video and go to the **AI & Audio** tab.
+3. Choose a model:
 
-> Prefer 100% offline transcription? Click **`Local CLI`** in the same card to point at a local `whisper-cli.exe` and GGML `.bin` model.
+   | Model | Best for |
+   | :-- | :-- |
+   | `whisper-large-v3-turbo` | Fast speech transcription |
+   | `whisper-large-v3` | Songs, Hindi, Urdu, Punjabi, Hinglish and multilingual vocals |
 
----
+4. Optionally add a style hint such as `Romanized Hinglish lyrics`, then click **Generate Subtitles / Lyrics**.
+5. Pick a style: **Lyrics Pop**, **Karaoke Pill**, **Fade** or **Classic**. Edit any line, or export an `.SRT`.
 
-## 🛡️ Privacy by Architecture
-
-- **100% Local Capture & Storage**: All screen recordings, flat PNG screenshots, editable `.recodme` projects, and exports stay on your drive under `%USERPROFILE%\Videos\Recordme\` (or your custom base folder in **Settings**).
-- **Offline Native OCR**: Screen text extraction uses the built-in Windows WinRT `OcrEngine` directly on your machine—nothing is uploaded.
-- **Strictly Opt-In Cloud Subtitles**: Audio is only sent to Groq's Whisper API when you explicitly click **Generate Subtitles / Lyrics** using your own API key.
-- **No Account, No Telemetry**: Recordme requires no sign-in and sends zero analytics or usage tracking.
+> Prefer fully offline? Choose **Local CLI** in the same card to use your own `whisper-cli.exe` and a GGML model.
 
 ---
 
-## 💻 Building from Source
+## 🛡️ Privacy by design
 
-### Prerequisites
-- **Windows 10 / 11** (x64)
-- [Node.js](https://nodejs.org/) 20+ (Node 22 recommended)
+- **Local by default.** Recordings, screenshots, projects and exports stay on your drive.
+- **Offline OCR.** Text extraction uses the built-in Windows `OcrEngine`. Nothing is uploaded.
+- **Cloud only when you ask.** Audio goes to Groq only when you click **Generate Subtitles / Lyrics**, using your own key.
+- **No account, no telemetry.** Recordme never asks you to sign in and sends no analytics.
+- **Keys stay out of git.** `.env` is git-ignored.
 
-### Clone & Run
+---
+
+## 💻 Building from source
+
+**Requirements:** Windows 10 / 11 (x64) and [Node.js](https://nodejs.org/) 20+ (22 recommended).
 
 ```powershell
-# 1. Clone the repository
+# 1. Clone
 git clone https://github.com/theshubzworld/RecordME.git
 cd RecordME
 
-# 2. Install dependencies
+# 2. Install
 npm install
 
-# 3. Build and launch Recordme Studio
+# 3. Build and launch
 npm start
 
-# Optional: launch silently straight into Windows System Tray
+# Launch silently into the system tray
 npm run start:tray
 
-# Optional: run in dev mode with Vite HMR
+# Dev mode with Vite hot reload
 npm run dev
 ```
 
-### Packaging the Windows `.exe`
+| Script | What it does |
+| :-- | :-- |
+| `npm start` | Type-check, build and launch the app |
+| `npm run start:tray` | Same, but starts hidden in the tray |
+| `npm run dev` | Vite dev server with hot reload |
+| `npm run build` | Type-check and production build (`tsc`, Vite, esbuild) |
+| `npm run package:win` | Build the Windows NSIS installer into `release/` |
+
+### Packaging
 
 ```powershell
 npm run package:win
 ```
 
-Output is generated in `release/`:
-- `release/Recordme Setup 1.2.1.exe` — Windows NSIS installer (custom install directory, Desktop & Start Menu shortcuts)
+The installer is written to `release/Recordme Setup <version>.exe`. It lets you choose the install directory and adds Desktop and Start Menu shortcuts.
+
+<details>
+<summary><b>🗂️ Project layout</b></summary>
+
+<br>
+
+```text
+electron/    Main process: tray, hotkeys, capture, FFmpeg, OCR, Groq, storage
+shared/      Types and presets used by both processes
+src/
+├── windows/     HUD, editor, region resizer, snip overlay, toast, countdown
+├── components/  Editor UI: timeline, inspector, settings, export, shortcuts
+├── engine/      Canvas compositor and exporter
+└── store/       Editor state
+public/      Icons and brand assets
+```
+
+</details>
 
 ---
 
 ## 🤝 Contributing
 
-**Contributions are warmly welcome!** Whether you want to add new Paint tools, refine motion presets, improve Windows capture performance, or fix edge cases:
+Contributions are very welcome, whether that's new Paint tools, motion presets, capture performance, or edge-case fixes.
 
-1. Fork the repository and create a branch from `main`:
+1. Fork the repo and branch from `main`:
    ```bash
    git checkout -b feature/my-improvement
    ```
-2. Run typecheck and production build to verify:
+2. Make your change, then confirm it builds cleanly:
    ```bash
    npm run build
    ```
-3. Commit your changes and open a Pull Request.
+3. Commit and open a Pull Request.
+
+Found a bug or have an idea? [Open an issue](https://github.com/theshubzworld/RecordME/issues).
 
 ---
 
 ## 📄 License
 
-Distributed under the **Apache License 2.0**. See [LICENSE](LICENSE) for full terms.
+Released under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full terms.
 
----
+<br>
 
-<p align="center">
-  <img src="public/icons/recodme-48.png" width="40" height="40" alt="Recordme icon">
-  <br>
-  <strong>Recordme</strong> · <em>Your screen. Your story.</em><br>
-  <sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">theshubzworld</a>.</sub>
-</p>
+<div align="center">
+
+<img src="public/icons/recodme-48.png" width="40" height="40" alt="Recordme icon">
+
+**Recordme** · *Your screen. Your story.*
+
+<sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">theshubzworld</a></sub>
+
+</div>
