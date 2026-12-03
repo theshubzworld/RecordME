@@ -137,10 +137,14 @@ export const InspectorSidebar: React.FC = () => {
   const addSpeedBatch = useEditorStore((s) => s.addSpeedBatch);
   const setWaveformPeaks = useEditorStore((s) => s.setWaveformPeaks);
   const addWebcamSceneAt = useEditorStore((s) => s.addWebcamSceneAt);
+  const updateWebcamScene = useEditorStore((s) => s.updateWebcamScene);
+  const deleteWebcamScene = useEditorStore((s) => s.deleteWebcamScene);
   const addAnnotationAt = useEditorStore((s) => s.addAnnotationAt);
   const updateAnnotation = useEditorStore((s) => s.updateAnnotation);
   const deleteAnnotation = useEditorStore((s) => s.deleteAnnotation);
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
+  const setSelected = useEditorStore((s) => s.setSelected);
+  const mutateProject = useEditorStore((s) => s.mutateProject);
   const setCaptionCues = useEditorStore((s) => s.setCaptionCues);
   const toggleCaptionDeleted = useEditorStore((s) => s.toggleCaptionDeleted);
   const updateCaptionText = useEditorStore((s) => s.updateCaptionText);
@@ -169,6 +173,8 @@ export const InspectorSidebar: React.FC = () => {
     selected?.kind === 'zoom' ? project.zoomRegions.find((z) => z.id === selected.id) : null;
   const selectedAnnotation =
     selected?.kind === 'annotation' ? project.annotations.find((a) => a.id === selected.id) : null;
+  const selectedWebcamScene =
+    selected?.kind === 'webcamScene' ? project.webcamScenes.find((w) => w.id === selected.id) : null;
 
   async function handleRunSilenceRemoval() {
     if (!project) return;
@@ -926,381 +932,443 @@ export const InspectorSidebar: React.FC = () => {
 
         {tab === 'camera' && (
           <>
-            {/* Selected Annotation Editor jumps to top when active for zero-scroll editing! */}
-            {selectedAnnotation && (
-              <section className="p-3 rounded-xl studio-card space-y-2.5 border-ambercore-500/50">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-ambercore-300 capitalize">
-                    Edit {selectedAnnotation.type}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => duplicateSelected()}
-                      className="px-2 py-0.5 rounded bg-obsidian-700 text-[10px] font-semibold text-slate-200 hover:text-white"
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      onClick={() => deleteAnnotation(selectedAnnotation.id)}
-                      className="p-1 text-red-400 hover:bg-red-500/15 rounded"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <p className="text-[10px] text-slate-400">
-                  Drag or pull any of the 8 handles directly on the preview to move/resize.
-                </p>
-                {selectedAnnotation.type === 'text' && (
-                  <input
-                    type="text"
-                    value={selectedAnnotation.text || ''}
-                    onChange={(e) => updateAnnotation(selectedAnnotation.id, { text: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-obsidian-950 border border-white/10 text-xs text-white"
-                  />
-                )}
-                {selectedAnnotation.type === 'blur' && (
-                  <SliderRow
-                    label="Blur Strength"
-                    value={selectedAnnotation.blurStrength ?? 18}
-                    min={4}
-                    max={36}
-                    suffix="px"
-                    onChange={(blurStrength) => updateAnnotation(selectedAnnotation.id, { blurStrength })}
-                  />
-                )}
-                <SliderRow
-                  label="X Position"
-                  value={selectedAnnotation.x}
-                  min={0}
-                  max={0.95}
-                  step={0.01}
-                  onChange={(x) => updateAnnotation(selectedAnnotation.id, { x })}
-                />
-                <SliderRow
-                  label="Y Position"
-                  value={selectedAnnotation.y}
-                  min={0}
-                  max={0.95}
-                  step={0.01}
-                  onChange={(y) => updateAnnotation(selectedAnnotation.id, { y })}
-                />
-                <SliderRow
-                  label="Width"
-                  value={selectedAnnotation.width}
-                  min={0.04}
-                  max={0.95}
-                  step={0.01}
-                  onChange={(width) => updateAnnotation(selectedAnnotation.id, { width })}
-                />
-                <SliderRow
-                  label="Height"
-                  value={selectedAnnotation.height}
-                  min={0.04}
-                  max={0.95}
-                  step={0.01}
-                  onChange={(height) => updateAnnotation(selectedAnnotation.id, { height })}
-                />
-              </section>
-            )}
-
-            {/* Webcam Overlay & Dynamic Scenes */}
+            {/* Annotations & Privacy Blur at the TOP — works on every recorded & imported video */}
             <section className="space-y-3">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Webcam & Dynamic Scenes
-              </h3>
-              <Toggle
-                label="Show Webcam Overlay"
-                hint={project.media.webcamFile ? 'Webcam track linked' : 'Enable Webcam in HUD next recording'}
-                checked={project.webcam.enabled}
-                onChange={(enabled) => updateWebcam({ enabled })}
-              />
-
-              <div className="space-y-1.5">
-                <span className="text-[11px] text-slate-400 font-medium">Insert Scene Switch at Playhead</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      ['pip', 'PiP Bubble'],
-                      ['fullscreen', 'Full Screen Cam'],
-                      ['split', 'Split Screen'],
-                      ['hidden', 'Screen Only'],
-                    ] as [WebcamLayoutMode, string][]
-                  ).map(([layout, label]) => (
-                    <button
-                      key={layout}
-                      onClick={() => addWebcamSceneAt(currentTimeMs, layout)}
-                      className="px-2.5 py-2 rounded-lg bg-obsidian-950 border border-white/10 hover:border-violet-400/60 text-xs font-semibold text-slate-200 transition"
-                    >
-                      + {label}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Annotations & Privacy Redaction
+                </h3>
+                {project.annotations.length > 0 && (
+                  <span className="text-[10px] font-mono text-ambercore-400 font-semibold">
+                    {project.annotations.length}
+                  </span>
+                )}
               </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['bottom-right', 'bottom-left', 'top-right', 'top-left'] as WebcamCorner[]).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => updateWebcam({ corner: c })}
-                    className={`py-1.5 rounded-lg text-[11px] font-semibold capitalize border ${
-                      project.webcam.corner === c
-                        ? 'bg-ambercore-500/15 border-ambercore-500 text-ambercore-300'
-                        : 'bg-obsidian-950 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {c.replace('-', ' ')}
-                  </button>
-                ))}
-              </div>
-
-              <SliderRow
-                label="Bubble Size"
-                value={project.webcam.size}
-                min={0.12}
-                max={0.36}
-                step={0.01}
-                onChange={(size) => updateWebcam({ size })}
-              />
-              <SliderRow
-                label="Roundness"
-                value={project.webcam.roundness}
-                min={0}
-                max={1}
-                step={0.05}
-                onChange={(roundness) => updateWebcam({ roundness })}
-              />
-              <Toggle
-                label="React to Zoom (Auto-Shrink)"
-                checked={project.webcam.reactToZoom}
-                onChange={(reactToZoom) => updateWebcam({ reactToZoom })}
-              />
-              <Toggle
-                label="Mirror Camera"
-                checked={project.webcam.mirror}
-                onChange={(mirror) => updateWebcam({ mirror })}
-              />
-              <Toggle
-                label="Soft Edge Studio Vignette"
-                checked={project.webcam.backgroundBlur}
-                onChange={(backgroundBlur) => updateWebcam({ backgroundBlur })}
-              />
-            </section>
-
-            {/* Annotations & Privacy Blur */}
-            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Annotations & Privacy Redaction
-              </h3>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   onClick={() => addAnnotationAt(currentTimeMs, 'text')}
-                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold"
+                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold transition"
                 >
-                  <Type className="w-4 h-4 text-ambercore-400" /> Text
+                  <Type className="w-4 h-4 text-ambercore-400" /> + Text
                 </button>
                 <button
                   onClick={() => addAnnotationAt(currentTimeMs, 'arrow')}
-                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold"
+                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold transition"
                 >
-                  <ArrowUpRight className="w-4 h-4 text-ambercore-400" /> Arrow
+                  <ArrowUpRight className="w-4 h-4 text-ambercore-400" /> + Arrow
                 </button>
                 <button
                   onClick={() => addAnnotationAt(currentTimeMs, 'blur')}
-                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold"
+                  className="flex flex-col items-center gap-1 py-2 rounded-xl studio-card hover:border-ambercore-500/60 text-[11px] font-semibold transition"
                 >
-                  <ShieldAlert className="w-4 h-4 text-ambercore-400" /> Blur Box
+                  <ShieldAlert className="w-4 h-4 text-ambercore-400" /> + Blur
                 </button>
               </div>
+
+              {/* Selected Annotation Full Editor */}
+              {selectedAnnotation && (
+                <div className="p-3 rounded-xl studio-card space-y-2.5 border-ambercore-500/50">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-ambercore-300 capitalize">
+                      Edit {selectedAnnotation.type}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => duplicateSelected()}
+                        className="px-2 py-0.5 rounded bg-obsidian-700 text-[10px] font-semibold text-slate-200 hover:text-white"
+                      >
+                        Duplicate
+                      </button>
+                      <button
+                        onClick={() => deleteAnnotation(selectedAnnotation.id)}
+                        title="Delete layer (Del)"
+                        className="p-1 text-red-400 hover:bg-red-500/15 rounded"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    Drag or pull any of the 8 handles directly on the preview to move/resize.
+                  </p>
+
+                  {selectedAnnotation.type === 'text' && (
+                    <>
+                      <input
+                        type="text"
+                        value={selectedAnnotation.text || ''}
+                        onChange={(e) => updateAnnotation(selectedAnnotation.id, { text: e.target.value })}
+                        placeholder="Callout text…"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-obsidian-950 border border-white/10 text-xs text-white outline-none focus:border-ambercore-500"
+                      />
+                      <SliderRow
+                        label="Font Size"
+                        value={selectedAnnotation.fontSize ?? 26}
+                        min={14}
+                        max={64}
+                        suffix="px"
+                        onChange={(fontSize) => updateAnnotation(selectedAnnotation.id, { fontSize })}
+                      />
+                      <div className="grid grid-cols-2 gap-1 bg-obsidian-950 p-1 rounded-lg">
+                        {(
+                          [
+                            ['rgba(10, 12, 18, 0.88)', 'Dark Pill'],
+                            ['transparent', 'No Box'],
+                          ] as const
+                        ).map(([bg, lbl]) => {
+                          const active =
+                            bg === 'transparent'
+                              ? selectedAnnotation.backgroundColor === 'transparent'
+                              : selectedAnnotation.backgroundColor !== 'transparent';
+                          return (
+                            <button
+                              key={lbl}
+                              onClick={() => updateAnnotation(selectedAnnotation.id, { backgroundColor: bg })}
+                              className={`py-1 rounded text-[10px] font-bold transition ${
+                                active ? 'bg-ambercore-500 text-white' : 'text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {selectedAnnotation.type === 'arrow' && (
+                    <>
+                      <SliderRow
+                        label="Arrow Direction"
+                        value={selectedAnnotation.arrowAngle ?? -35}
+                        min={-180}
+                        max={180}
+                        step={5}
+                        suffix="°"
+                        onChange={(arrowAngle) => updateAnnotation(selectedAnnotation.id, { arrowAngle })}
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        {(
+                          [
+                            [-45, '↗ NE'],
+                            [45, '↘ SE'],
+                            [135, '↙ SW'],
+                            [-135, '↖ NW'],
+                          ] as const
+                        ).map(([deg, lbl]) => (
+                          <button
+                            key={deg}
+                            onClick={() => updateAnnotation(selectedAnnotation.id, { arrowAngle: deg })}
+                            className={`py-1 rounded-md text-[10px] font-bold border transition ${
+                              (selectedAnnotation.arrowAngle ?? -35) === deg
+                                ? 'bg-ambercore-500 text-white border-ambercore-400'
+                                : 'bg-obsidian-950 border-white/10 text-slate-300 hover:border-ambercore-500/50'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {(selectedAnnotation.type === 'text' || selectedAnnotation.type === 'arrow') && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[10px] text-slate-400 font-medium">Color</span>
+                      <div className="flex items-center gap-1.5">
+                        {['#FACC15', '#FFFFFF', '#EF4444', '#38BDF8', '#10B981', '#8B6EFF', '#EC4899'].map((col) => (
+                          <button
+                            key={col}
+                            onClick={() => updateAnnotation(selectedAnnotation.id, { color: col })}
+                            style={{ backgroundColor: col }}
+                            className={`w-5 h-5 rounded-full border transition ${
+                              selectedAnnotation.color?.toLowerCase() === col.toLowerCase()
+                                ? 'border-white ring-2 ring-ambercore-500 scale-110'
+                                : 'border-white/25'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedAnnotation.type === 'blur' && (
+                    <SliderRow
+                      label="Blur Strength"
+                      value={selectedAnnotation.blurStrength ?? 18}
+                      min={4}
+                      max={36}
+                      suffix="px"
+                      onChange={(blurStrength) => updateAnnotation(selectedAnnotation.id, { blurStrength })}
+                    />
+                  )}
+                  <SliderRow
+                    label="X Position"
+                    value={selectedAnnotation.x}
+                    min={0}
+                    max={0.95}
+                    step={0.01}
+                    onChange={(x) => updateAnnotation(selectedAnnotation.id, { x })}
+                  />
+                  <SliderRow
+                    label="Y Position"
+                    value={selectedAnnotation.y}
+                    min={0}
+                    max={0.95}
+                    step={0.01}
+                    onChange={(y) => updateAnnotation(selectedAnnotation.id, { y })}
+                  />
+                  <SliderRow
+                    label="Width"
+                    value={selectedAnnotation.width}
+                    min={0.04}
+                    max={0.95}
+                    step={0.01}
+                    onChange={(width) => updateAnnotation(selectedAnnotation.id, { width })}
+                  />
+                  <SliderRow
+                    label="Height"
+                    value={selectedAnnotation.height}
+                    min={0.04}
+                    max={0.95}
+                    step={0.01}
+                    onChange={(height) => updateAnnotation(selectedAnnotation.id, { height })}
+                  />
+                </div>
+              )}
+
+              {/* Clickable list of all annotations in project so you can jump straight to any layer */}
+              {project.annotations.length > 0 && (
+                <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                  {project.annotations.map((ann) => {
+                    const isSel = selected?.kind === 'annotation' && selected.id === ann.id;
+                    const sec = (ann.startMs / 1000).toFixed(1);
+                    return (
+                      <div
+                        key={ann.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] transition ${
+                          isSel
+                            ? 'bg-ambercore-500/15 border-ambercore-500/60 text-ambercore-200'
+                            : 'bg-obsidian-950 border-white/[0.08] text-slate-300 hover:border-white/20'
+                        }`}
+                      >
+                        <button
+                          onClick={() => {
+                            setSelected({ kind: 'annotation', id: ann.id });
+                            setCurrentTimeMs(ann.startMs + 50);
+                          }}
+                          className="flex-1 flex items-center gap-2 text-left truncate"
+                        >
+                          <span className="font-mono text-[10px] text-ambercore-400 shrink-0">{sec}s</span>
+                          <span className="capitalize font-semibold truncate">
+                            {ann.type === 'text' ? ann.text || 'Text' : ann.type === 'blur' ? 'Blur Box' : 'Arrow'}
+                          </span>
+                        </button>
+                        <button
+                          onClick={() => deleteAnnotation(ann.id)}
+                          className="text-slate-500 hover:text-red-400 shrink-0"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Webcam Overlay & Dynamic Scenes */}
+            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Webcam & Dynamic Scenes
+                </h3>
+                {project.media.webcamFile && (
+                  <button
+                    onClick={() =>
+                      mutateProject((p) => ({
+                        ...p,
+                        media: { ...p.media, webcamFile: null },
+                        webcam: { ...p.webcam, enabled: false },
+                      }))
+                    }
+                    title="Detach webcam video from this project"
+                    className="text-[10px] font-semibold text-slate-500 hover:text-red-400 transition"
+                  >
+                    Detach
+                  </button>
+                )}
+              </div>
+
+              {!project.media.webcamFile ? (
+                <div className="p-3 rounded-xl studio-card space-y-2.5">
+                  <div className="text-xs font-semibold text-slate-300">No webcam video in this project</div>
+                  <p className="text-[10px] leading-relaxed text-slate-400">
+                    Enable Webcam in the Recording HUD when recording, or attach any facecam video file right here to
+                    unlock PiP Bubble, Split Screen, and Full Screen Cam scenes.
+                  </p>
+                  <button
+                    onClick={async () => {
+                      const picked = await window.recodme.pickWebcamVideoFile();
+                      if (!picked) return;
+                      mutateProject((p) => ({
+                        ...p,
+                        media: { ...p.media, webcamFile: picked.path },
+                        webcam: { ...p.webcam, enabled: true },
+                      }));
+                    }}
+                    className="w-full py-2 px-3 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/60 text-xs font-bold text-ambercore-300 flex items-center justify-center gap-2 transition"
+                  >
+                    <Camera className="w-3.5 h-3.5" /> Attach Webcam / Facecam Video…
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Toggle
+                    label="Show Webcam Overlay"
+                    hint={project.media.webcamFile.split(/[\\/]/).pop() || 'Webcam track linked'}
+                    checked={project.webcam.enabled}
+                    onChange={(enabled) => updateWebcam({ enabled })}
+                  />
+
+                  {/* Selected Webcam Scene Switch Editor */}
+                  {selectedWebcamScene && (
+                    <div className="p-2.5 rounded-xl studio-card border-violet-500/50 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-violet-300">Selected Scene Switch</span>
+                        <button
+                          onClick={() => deleteWebcamScene(selectedWebcamScene.id)}
+                          className="p-1 text-red-400 hover:bg-red-500/15 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {(
+                          [
+                            ['pip', 'PiP Bubble'],
+                            ['fullscreen', 'Full Screen'],
+                            ['split', 'Split Screen'],
+                            ['hidden', 'Screen Only'],
+                          ] as [WebcamLayoutMode, string][]
+                        ).map(([lay, lbl]) => (
+                          <button
+                            key={lay}
+                            onClick={() => updateWebcamScene(selectedWebcamScene.id, { layout: lay })}
+                            className={`py-1 rounded text-[10px] font-bold transition ${
+                              selectedWebcamScene.layout === lay
+                                ? 'bg-ambercore-500 text-white'
+                                : 'bg-obsidian-950 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] text-slate-400 font-medium">Insert Scene Switch at Playhead</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['pip', 'PiP Bubble'],
+                          ['fullscreen', 'Full Screen Cam'],
+                          ['split', 'Split Screen'],
+                          ['hidden', 'Screen Only'],
+                        ] as [WebcamLayoutMode, string][]
+                      ).map(([layout, label]) => (
+                        <button
+                          key={layout}
+                          onClick={() => addWebcamSceneAt(currentTimeMs, layout)}
+                          className="px-2.5 py-2 rounded-lg bg-obsidian-950 border border-white/10 hover:border-violet-400/60 text-xs font-semibold text-slate-200 transition"
+                        >
+                          + {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['bottom-right', 'bottom-left', 'top-right', 'top-left'] as WebcamCorner[]).map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => updateWebcam({ corner: c })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold capitalize border ${
+                          project.webcam.corner === c
+                            ? 'bg-ambercore-500/15 border-ambercore-500 text-ambercore-300'
+                            : 'bg-obsidian-950 border-white/10 text-slate-400'
+                        }`}
+                      >
+                        {c.replace('-', ' ')}
+                      </button>
+                    ))}
+                  </div>
+
+                  <SliderRow
+                    label="Bubble Size"
+                    value={project.webcam.size}
+                    min={0.12}
+                    max={0.36}
+                    step={0.01}
+                    onChange={(size) => updateWebcam({ size })}
+                  />
+                  <SliderRow
+                    label="Roundness"
+                    value={project.webcam.roundness}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(roundness) => updateWebcam({ roundness })}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-slate-400 font-medium">Border Rim</span>
+                    <div className="flex items-center gap-1.5">
+                      {['rgba(255, 255, 255, 0.32)', '#8B6EFF', '#38BDF8', '#10B981', '#FACC15', 'transparent'].map(
+                        (col) => (
+                          <button
+                            key={col}
+                            onClick={() => updateWebcam({ borderColor: col })}
+                            style={{
+                              backgroundColor: col === 'transparent' ? '#181820' : col,
+                            }}
+                            title={col === 'transparent' ? 'No Rim' : col}
+                            className={`w-5 h-5 rounded-full border transition ${
+                              project.webcam.borderColor === col
+                                ? 'border-white ring-2 ring-ambercore-500 scale-110'
+                                : 'border-white/25'
+                            }`}
+                          />
+                        )
+                      )}
+                    </div>
+                  </div>
+                  <Toggle
+                    label="React to Zoom (Auto-Shrink)"
+                    checked={project.webcam.reactToZoom}
+                    onChange={(reactToZoom) => updateWebcam({ reactToZoom })}
+                  />
+                  <Toggle
+                    label="Mirror Camera"
+                    checked={project.webcam.mirror}
+                    onChange={(mirror) => updateWebcam({ mirror })}
+                  />
+                  <Toggle
+                    label="Soft Edge Studio Vignette"
+                    checked={project.webcam.backgroundBlur}
+                    onChange={(backgroundBlur) => updateWebcam({ backgroundBlur })}
+                  />
+                </>
+              )}
             </section>
           </>
         )}
 
         {tab === 'ai' && (
           <>
-            {/* AI Silence Removal & Smart Pacing */}
+            {/* Subtitles & Lyrics (Groq Whisper API) — right at the TOP for instant zero-scroll access! */}
             <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-ambercore-400" />
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  AI-Assisted Editing
-                </h3>
-              </div>
-
-              <div className="p-3 rounded-xl studio-card space-y-3">
-                <SliderRow
-                  label="Silence Threshold"
-                  value={silenceThreshold}
-                  min={-55}
-                  max={-20}
-                  suffix="dB"
-                  onChange={setSilenceThreshold}
-                />
-                <SliderRow
-                  label="Min Pause Duration"
-                  value={minSilenceMs}
-                  min={300}
-                  max={2000}
-                  step={50}
-                  suffix="ms"
-                  onChange={setMinSilenceMs}
-                />
-                <button
-                  onClick={handleRunSilenceRemoval}
-                  className="w-full py-2 rounded-lg bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-xs shadow-amberGlow transition flex items-center justify-center gap-2"
-                >
-                  <AudioWaveform className="w-4 h-4" /> Remove Silences Automatically
-                </button>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    onClick={handleAutoZoomSuggest}
-                    className="py-1.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-[11px] font-semibold text-slate-200"
-                  >
-                    Smart Zooms
-                  </button>
-                  <button
-                    onClick={handleSmartPacing}
-                    className="py-1.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-[11px] font-semibold text-slate-200"
-                  >
-                    Smart 2× Pacing
-                  </button>
-                </div>
-                {aiStatus && (
-                  <div className="text-[11px] text-ambercore-300 bg-ambercore-500/10 border border-ambercore-500/25 rounded-lg px-2.5 py-1.5">
-                    {aiStatus}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Audio Noise Reduction & Music */}
-            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Audio Polish & Tracks
-              </h3>
-              <Toggle
-                label="AI Voice Noise Reduction"
-                hint="Applies to Mic track on MP4 export (preserves music/system audio)"
-                checked={project.audio.noiseReduction}
-                onChange={(noiseReduction) => updateAudio({ noiseReduction })}
-              />
-              <Toggle
-                label="Studio Voice Normalization"
-                hint="Levels Mic loudness on MP4 export (speechnorm + limiter)"
-                checked={project.audio.voiceNormalize}
-                onChange={(voiceNormalize) => updateAudio({ voiceNormalize })}
-              />
-
-              {/* Mic Volume + Mute */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400 font-medium">Microphone Volume</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-ambercore-400 font-semibold">
-                      {project.audio.micMuted ? 'Muted' : `${Math.round(project.audio.micVolume * 100)}%`}
-                    </span>
-                    <button
-                      onClick={() => updateAudio({ micMuted: !project.audio.micMuted })}
-                      title={project.audio.micMuted ? 'Unmute Mic' : 'Mute Mic'}
-                      className={`p-1 rounded border transition ${
-                        project.audio.micMuted
-                          ? 'bg-red-500/15 border-red-500/40 text-red-400'
-                          : 'bg-obsidian-950 border-white/10 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {project.audio.micMuted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                    </button>
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  value={project.audio.micVolume}
-                  onChange={(e) => updateAudio({ micVolume: Number(e.target.value), micMuted: false })}
-                  className="studio-slider"
-                />
-              </div>
-
-              {/* System / Video Audio Volume + Mute */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400 font-medium">System / Video Audio</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-ambercore-400 font-semibold">
-                      {project.audio.systemMuted ? 'Muted' : `${Math.round(project.audio.systemVolume * 100)}%`}
-                    </span>
-                    <button
-                      onClick={() => updateAudio({ systemMuted: !project.audio.systemMuted })}
-                      title={project.audio.systemMuted ? 'Unmute Video Audio' : 'Mute Video Audio'}
-                      className={`p-1 rounded border transition ${
-                        project.audio.systemMuted
-                          ? 'bg-red-500/15 border-red-500/40 text-red-400'
-                          : 'bg-obsidian-950 border-white/10 text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      {project.audio.systemMuted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                    </button>
-                  </div>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  value={project.audio.systemVolume}
-                  onChange={(e) => updateAudio({ systemVolume: Number(e.target.value), systemMuted: false })}
-                  className="studio-slider"
-                />
-              </div>
-
-              <div className="flex gap-1.5">
-                <button
-                  onClick={async () => {
-                    const picked = await window.recodme.pickAudioFile();
-                    if (picked) updateAudio({ musicPath: picked.path, musicName: picked.name });
-                  }}
-                  className="flex-1 py-2 px-3 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 truncate"
-                >
-                  <Music className="w-3.5 h-3.5 text-ambercore-400 shrink-0" />
-                  <span className="truncate">
-                    {project.audio.musicName ? `Music: ${project.audio.musicName}` : 'Add Background Music'}
-                  </span>
-                </button>
-                {project.audio.musicPath && (
-                  <button
-                    onClick={() => updateAudio({ musicPath: null, musicName: null })}
-                    title="Remove background music"
-                    className="px-2.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-red-500/50 text-slate-400 hover:text-red-400 transition"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {project.audio.musicPath && (
-                <div className="p-2.5 rounded-xl studio-card space-y-2">
-                  <SliderRow
-                    label="Music Volume"
-                    value={Math.round(project.audio.musicVolume * 100)}
-                    min={0}
-                    max={100}
-                    suffix="%"
-                    onChange={(v) => updateAudio({ musicVolume: v / 100 })}
-                  />
-                  <Toggle
-                    label="Auto-Duck Under Voice"
-                    hint="Lowers music automatically when Mic speaks (MP4 export)"
-                    checked={project.audio.autoDuckMusic}
-                    onChange={(autoDuckMusic) => updateAudio({ autoDuckMusic })}
-                  />
-                </div>
-              )}
-            </section>
-
-            {/* Subtitles & Lyrics (Groq Whisper API + Style Controls) */}
-            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Captions className="w-3.5 h-3.5 text-ambercore-400" />
@@ -1308,13 +1376,20 @@ export const InspectorSidebar: React.FC = () => {
                     Subtitles & Lyrics (Groq)
                   </h3>
                 </div>
-                <button
-                  onClick={handleRunWhisper}
-                  title="Optional offline local whisper-cli.exe fallback"
-                  className="text-[10px] font-semibold text-slate-500 hover:text-slate-300 transition"
-                >
-                  Local CLI
-                </button>
+                <div className="flex items-center gap-2">
+                  {groqApiKey.trim() && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-extrabold text-emerald-400">
+                      KEY READY
+                    </span>
+                  )}
+                  <button
+                    onClick={handleRunWhisper}
+                    title="Optional offline local whisper-cli.exe fallback"
+                    className="text-[10px] font-semibold text-slate-500 hover:text-slate-300 transition"
+                  >
+                    Local CLI
+                  </button>
+                </div>
               </div>
 
               {/* Groq Whisper API Card */}
@@ -1576,6 +1651,187 @@ export const InspectorSidebar: React.FC = () => {
                       );
                     })}
                   </div>
+                </div>
+              )}
+            </section>
+
+            {/* AI Silence Removal & Smart Pacing */}
+            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-ambercore-400" />
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  AI-Assisted Editing
+                </h3>
+              </div>
+
+              <div className="p-3 rounded-xl studio-card space-y-3">
+                <SliderRow
+                  label="Silence Threshold"
+                  value={silenceThreshold}
+                  min={-55}
+                  max={-20}
+                  suffix="dB"
+                  onChange={setSilenceThreshold}
+                />
+                <SliderRow
+                  label="Min Pause Duration"
+                  value={minSilenceMs}
+                  min={300}
+                  max={2000}
+                  step={50}
+                  suffix="ms"
+                  onChange={setMinSilenceMs}
+                />
+                <button
+                  onClick={handleRunSilenceRemoval}
+                  className="w-full py-2 rounded-lg bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-xs shadow-amberGlow transition flex items-center justify-center gap-2"
+                >
+                  <AudioWaveform className="w-4 h-4" /> Remove Silences Automatically
+                </button>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={handleAutoZoomSuggest}
+                    className="py-1.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-[11px] font-semibold text-slate-200"
+                  >
+                    Smart Zooms
+                  </button>
+                  <button
+                    onClick={handleSmartPacing}
+                    className="py-1.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-[11px] font-semibold text-slate-200"
+                  >
+                    Smart 2× Pacing
+                  </button>
+                </div>
+                {aiStatus && (
+                  <div className="text-[11px] text-ambercore-300 bg-ambercore-500/10 border border-ambercore-500/25 rounded-lg px-2.5 py-1.5">
+                    {aiStatus}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Audio Noise Reduction & Music */}
+            <section className="space-y-3 pt-3 border-t border-white/[0.06]">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Audio Polish & Tracks
+              </h3>
+              <Toggle
+                label="AI Voice Noise Reduction"
+                hint="Applies to Mic track on MP4 export (preserves music/system audio)"
+                checked={project.audio.noiseReduction}
+                onChange={(noiseReduction) => updateAudio({ noiseReduction })}
+              />
+              <Toggle
+                label="Studio Voice Normalization"
+                hint="Levels Mic loudness on MP4 export (speechnorm + limiter)"
+                checked={project.audio.voiceNormalize}
+                onChange={(voiceNormalize) => updateAudio({ voiceNormalize })}
+              />
+
+              {/* Mic Volume + Mute */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400 font-medium">Microphone Volume</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-ambercore-400 font-semibold">
+                      {project.audio.micMuted ? 'Muted' : `${Math.round(project.audio.micVolume * 100)}%`}
+                    </span>
+                    <button
+                      onClick={() => updateAudio({ micMuted: !project.audio.micMuted })}
+                      title={project.audio.micMuted ? 'Unmute Mic' : 'Mute Mic'}
+                      className={`p-1 rounded border transition ${
+                        project.audio.micMuted
+                          ? 'bg-red-500/15 border-red-500/40 text-red-400'
+                          : 'bg-obsidian-950 border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {project.audio.micMuted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={project.audio.micVolume}
+                  onChange={(e) => updateAudio({ micVolume: Number(e.target.value), micMuted: false })}
+                  className="studio-slider"
+                />
+              </div>
+
+              {/* System / Video Audio Volume + Mute */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-slate-400 font-medium">System / Video Audio</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-ambercore-400 font-semibold">
+                      {project.audio.systemMuted ? 'Muted' : `${Math.round(project.audio.systemVolume * 100)}%`}
+                    </span>
+                    <button
+                      onClick={() => updateAudio({ systemMuted: !project.audio.systemMuted })}
+                      title={project.audio.systemMuted ? 'Unmute Video Audio' : 'Mute Video Audio'}
+                      className={`p-1 rounded border transition ${
+                        project.audio.systemMuted
+                          ? 'bg-red-500/15 border-red-500/40 text-red-400'
+                          : 'bg-obsidian-950 border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {project.audio.systemMuted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  value={project.audio.systemVolume}
+                  onChange={(e) => updateAudio({ systemVolume: Number(e.target.value), systemMuted: false })}
+                  className="studio-slider"
+                />
+              </div>
+
+              <div className="flex gap-1.5">
+                <button
+                  onClick={async () => {
+                    const picked = await window.recodme.pickAudioFile();
+                    if (picked) updateAudio({ musicPath: picked.path, musicName: picked.name });
+                  }}
+                  className="flex-1 py-2 px-3 rounded-lg bg-obsidian-950 border border-white/10 hover:border-ambercore-500/50 text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 truncate"
+                >
+                  <Music className="w-3.5 h-3.5 text-ambercore-400 shrink-0" />
+                  <span className="truncate">
+                    {project.audio.musicName ? `Music: ${project.audio.musicName}` : 'Add Background Music'}
+                  </span>
+                </button>
+                {project.audio.musicPath && (
+                  <button
+                    onClick={() => updateAudio({ musicPath: null, musicName: null })}
+                    title="Remove background music"
+                    className="px-2.5 rounded-lg bg-obsidian-950 border border-white/10 hover:border-red-500/50 text-slate-400 hover:text-red-400 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {project.audio.musicPath && (
+                <div className="p-2.5 rounded-xl studio-card space-y-2">
+                  <SliderRow
+                    label="Music Volume"
+                    value={Math.round(project.audio.musicVolume * 100)}
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    onChange={(v) => updateAudio({ musicVolume: v / 100 })}
+                  />
+                  <Toggle
+                    label="Auto-Duck Under Voice"
+                    hint="Lowers music automatically when Mic speaks (MP4 export)"
+                    checked={project.audio.autoDuckMusic}
+                    onChange={(autoDuckMusic) => updateAudio({ autoDuckMusic })}
+                  />
                 </div>
               )}
             </section>

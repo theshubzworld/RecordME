@@ -307,7 +307,7 @@ export const DEFAULT_WEBCAM: WebcamSettings = {
   shadow: 0.65,
   reactToZoom: true,
   backgroundBlur: false,
-  borderColor: '#F5C518',
+  borderColor: 'rgba(255, 255, 255, 0.32)',
 };
 
 export const DEFAULT_CAPTIONS: CaptionSettings = {

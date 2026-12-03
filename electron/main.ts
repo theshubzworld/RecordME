@@ -1298,6 +1298,16 @@ function registerIpc() {
     return { path: res.filePaths[0], name: path.basename(res.filePaths[0]) };
   });
 
+  ipcMain.handle('dialog:pick-webcam-video', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Choose Webcam / Facecam Video Overlay',
+      filters: [{ name: 'Video', extensions: ['mp4', 'webm', 'mov', 'mkv'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return { path: res.filePaths[0], name: path.basename(res.filePaths[0]) };
+  });
+
   ipcMain.handle('dialog:pick-whisper-exe', async () => {
     const res = await dialog.showOpenDialog({
       title: 'Select whisper-cli.exe',

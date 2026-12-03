@@ -140,6 +140,8 @@ const api = {
   getMediaUrl: (absolutePath: string): string =>
     `recodme-media://local?path=${encodeURIComponent(absolutePath)}`,
   pickAudioFile: (): Promise<{ path: string; name: string } | null> => ipcRenderer.invoke('dialog:pick-audio'),
+  pickWebcamVideoFile: (): Promise<{ path: string; name: string } | null> =>
+    ipcRenderer.invoke('dialog:pick-webcam-video'),
   pickWhisperBinary: (): Promise<string | null> => ipcRenderer.invoke('dialog:pick-whisper-exe'),
   pickWhisperModel: (): Promise<string | null> => ipcRenderer.invoke('dialog:pick-whisper-model'),
   runWhisperCaptions: (payload: {

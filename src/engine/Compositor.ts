@@ -741,7 +741,7 @@ function drawWebcamOverlay(
   zoomScale: number,
   scaleUnit: number
 ) {
-  if (!project.webcam.enabled || !webcamVideo || webcamVideo.readyState < 2 || layout === 'hidden') return;
+  if (!project.media.webcamFile || !project.webcam.enabled || !webcamVideo || webcamVideo.readyState < 2 || layout === 'hidden') return;
   if (layout === 'fullscreen') return; // handled as full canvas layer
 
   const vw = webcamVideo.videoWidth || 640;
@@ -888,35 +888,68 @@ function drawAnnotations(
       drawRoundedRect(ctx, x, y, w, h, 10 * scaleUnit);
       ctx.stroke();
     } else if (ann.type === 'text') {
-      drawRoundedRect(ctx, x, y, w, h, 12 * scaleUnit);
-      ctx.fillStyle = ann.backgroundColor || 'rgba(12, 14, 20, 0.86)';
-      ctx.fill();
-      ctx.strokeStyle = ann.color || '#F5C518';
-      ctx.lineWidth = 2 * scaleUnit;
-      ctx.stroke();
-      ctx.fillStyle = ann.color || '#F8FAFC';
-      ctx.font = `700 ${Math.round((ann.fontSize || 24) * scaleUnit)}px "Plus Jakarta Sans", sans-serif`;
+      const showPill = ann.backgroundColor !== 'transparent';
+      if (showPill) {
+        drawRoundedRect(ctx, x, y, w, h, 12 * scaleUnit);
+        ctx.fillStyle = ann.backgroundColor || 'rgba(12, 14, 20, 0.86)';
+        ctx.fill();
+        ctx.strokeStyle = ann.color || '#F5C518';
+        ctx.lineWidth = 2 * scaleUnit;
+        ctx.stroke();
+      }
+      const fSize = Math.max(12, Math.round((ann.fontSize || 24) * scaleUnit));
+      ctx.font = `700 ${fSize}px "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ann.text || 'Callout', x + w / 2, y + h / 2);
+      const rawText = (ann.text || 'Callout').trim();
+      const maxTextW = Math.max(30, w - 16 * scaleUnit);
+      const words = rawText.split(/\s+/);
+      const lines: string[] = [];
+      let cur = '';
+      for (const word of words) {
+        const test = cur ? `${cur} ${word}` : word;
+        if (cur && ctx.measureText(test).width > maxTextW) {
+          lines.push(cur);
+          cur = word;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      const lh = fSize * 1.22;
+      const startY = y + h / 2 - ((lines.length - 1) * lh) / 2;
+      if (!showPill) {
+        ctx.shadowColor = 'rgba(0,0,0,0.8)';
+        ctx.shadowBlur = 10 * scaleUnit;
+        ctx.lineWidth = Math.max(2.5, fSize * 0.12);
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      }
+      ctx.fillStyle = ann.color || '#F8FAFC';
+      lines.forEach((ln, idx) => {
+        const ly = startY + idx * lh;
+        if (!showPill) ctx.strokeText(ln, x + w / 2, ly);
+        ctx.fillText(ln, x + w / 2, ly);
+      });
     } else if (ann.type === 'arrow') {
       const cx = x + w / 2;
       const cy = y + h / 2;
-      const len = Math.max(w, h) * 0.45;
+      const headLen = Math.max(10, Math.min(22, Math.min(w, h) * 0.24));
+      const len = Math.max(12, Math.min(w, h) * 0.42 - headLen * 0.25);
       ctx.translate(cx, cy);
       ctx.rotate(((ann.arrowAngle ?? -35) * Math.PI) / 180);
       ctx.strokeStyle = ann.color || '#F5C518';
       ctx.fillStyle = ann.color || '#F5C518';
-      ctx.lineWidth = Math.max(4, 6 * scaleUnit);
+      ctx.lineWidth = Math.max(3.5, 5.5 * scaleUnit);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(-len, 0);
-      ctx.lineTo(len, 0);
+      ctx.lineTo(len - headLen * 0.45, 0);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(len + 10 * scaleUnit, 0);
-      ctx.lineTo(len - 12 * scaleUnit, -11 * scaleUnit);
-      ctx.lineTo(len - 12 * scaleUnit, 11 * scaleUnit);
+      ctx.moveTo(len + headLen * 0.35, 0);
+      ctx.lineTo(len - headLen * 0.65, -headLen * 0.55);
+      ctx.lineTo(len - headLen * 0.65, headLen * 0.55);
       ctx.closePath();
       ctx.fill();
     }
@@ -1077,9 +1110,12 @@ export function renderCompositeFrame({
   // 1. Background
   drawBackground(ctx, width, height, project, timeMs, customBgImage);
 
-  // Check if webcam scene is Full-Screen
+  // Check if webcam scene is Full-Screen (only when an actual webcam file is loaded!)
+  const hasReadyWebcam = Boolean(
+    project.media.webcamFile && project.webcam.enabled && webcamVideo && webcamVideo.readyState >= 2
+  );
   const webcamLayout = getActiveWebcamLayout(project, timeMs);
-  if (webcamLayout === 'fullscreen' && project.webcam.enabled && webcamVideo && webcamVideo.readyState >= 2) {
+  if (webcamLayout === 'fullscreen' && hasReadyWebcam && webcamVideo) {
     const pad = project.beautification.padding * scaleUnit;
     const fx = pad;
     const fy = pad;
@@ -1094,8 +1130,27 @@ export function renderCompositeFrame({
       ctx.scale(-1, 1);
       ctx.translate(-(fx + fw / 2), 0);
     }
-    ctx.drawImage(webcamVideo, fx, fy, fw, fh);
+    // Aspect-preserving cover-fit so webcam never stretches on 16:9 or 9:16
+    const vw = webcamVideo.videoWidth || 640;
+    const vh = webcamVideo.videoHeight || 480;
+    const srcRatio = vw / Math.max(1, vh);
+    const dstRatio = fw / Math.max(1, fh);
+    let dw = fw;
+    let dh = fh;
+    let dx = fx;
+    let dy = fy;
+    if (srcRatio > dstRatio) {
+      dh = fh;
+      dw = fh * srcRatio;
+      dx = fx + (fw - dw) / 2;
+    } else {
+      dw = fw;
+      dh = fw / srcRatio;
+      dy = fy + (fh - dh) / 2;
+    }
+    ctx.drawImage(webcamVideo, dx, dy, dw, dh);
     ctx.restore();
+    drawAnnotations(ctx, width, height, project, timeMs, scaleUnit);
     drawCaptions(ctx, width, height, project, timeMs, scaleUnit);
     return;
   }
@@ -1107,7 +1162,7 @@ export function renderCompositeFrame({
 
   // 3. Exact aspect-preserving screen card geometry inside canvas (zero distortion / zero black bars!)
   const padPx = project.beautification.padding * scaleUnit;
-  const splitReserve = webcamLayout === 'split' && project.webcam.enabled && webcamVideo ? width * 0.3 : 0;
+  const splitReserve = webcamLayout === 'split' && hasReadyWebcam ? width * 0.3 : 0;
   const availW = Math.max(64, width - padPx * 2 - splitReserve);
   const availH = Math.max(64, height - padPx * 2);
 
