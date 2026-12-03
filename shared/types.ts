@@ -433,7 +433,7 @@ export interface ScreenshotSummary {
   sizeBytes: number;
 }
 
-export type TrayClickAction = 'area-screenshot' | 'toggle-hud' | 'open-studio';
+export type TrayClickAction = 'area-screenshot' | 'instant-record' | 'toggle-hud' | 'open-studio';
 
 export type GroqWhisperModel = 'whisper-large-v3-turbo' | 'whisper-large-v3';
 
@@ -460,6 +460,7 @@ export interface AppSettings {
     fullScreenshot: string;      // e.g. 'CommandOrControl+Shift+3'
     areaPaintScreenshot: string; // e.g. 'CommandOrControl+Shift+4'
     areaOcr: string;             // e.g. 'CommandOrControl+Shift+T'
+    instantRecord: string;       // e.g. 'CommandOrControl+Shift+V' — starts/stops recording silently with NO bar!
     toggleRecordHud: string;     // e.g. 'CommandOrControl+Shift+R'
     openStudio: string;          // e.g. 'CommandOrControl+Shift+E'
   };
@@ -477,6 +478,7 @@ export interface HotkeyStatus {
   fullScreenshot: boolean;
   areaPaintScreenshot: boolean;
   areaOcr: boolean;
+  instantRecord: boolean;
   toggleRecordHud: boolean;
   openStudio: boolean;
   printScreen: boolean;

@@ -82,6 +82,7 @@ export const ShortcutsModal: React.FC<{
   const fullKey = hk?.fullScreenshot || 'CommandOrControl+Shift+3';
   const paintKey = hk?.areaPaintScreenshot || 'CommandOrControl+Shift+4';
   const ocrKey = hk?.areaOcr || 'CommandOrControl+Shift+T';
+  const instantRecKey = hk?.instantRecord || 'CommandOrControl+Shift+V';
   const recKey = hk?.toggleRecordHud || 'CommandOrControl+Shift+R';
   const studioKey = hk?.openStudio || 'CommandOrControl+Shift+E';
   const usePrtSc = settings?.usePrintScreenKey ?? true;
@@ -105,6 +106,10 @@ export const ShortcutsModal: React.FC<{
     {
       keys: formatAccel(ocrKey),
       label: 'Area OCR → extracts on-screen text (~65 ms) & copies to Clipboard',
+    },
+    {
+      keys: formatAccel(instantRecKey),
+      label: 'Instant Start / Stop Screen Recording (silent — NO Recording Bar popup!)',
     },
     {
       keys: formatAccel(recKey),
@@ -260,20 +265,20 @@ export const ShortcutsModal: React.FC<{
                   </p>
                 </div>
 
-                {/* Workflow 4: On-Demand Screen Recording */}
+                {/* Workflow 4: Instant Headless & On-Demand Recording */}
                 <div className="p-3.5 rounded-xl bg-obsidian-950/75 border border-white/[0.08] space-y-2">
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2 text-xs font-extrabold text-white">
                       <Video className="w-4 h-4 text-rose-400 shrink-0" />
-                      4. On-Demand Recording
+                      4. Instant Recording (No Bar)
                     </div>
-                    <div className="flex items-center">{renderKeyPills(formatAccel(recKey))}</div>
+                    <div className="flex items-center">{renderKeyPills(formatAccel(instantRecKey))}</div>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-400">
-                    The Recording Bar stays hidden until you call it with{' '}
-                    <span className="font-mono text-ambercore-400">{formatAccel(recKey).join('+')}</span>. Press it
-                    again while recording to stop — your clip opens right in the Video Studio with auto-zoom, cursor
-                    effects, and MP4/GIF export.
+                    Press <span className="font-mono text-ambercore-400">{formatAccel(instantRecKey).join('+')}</span>{' '}
+                    to start recording immediately with <strong className="text-slate-200">zero bar popup</strong>;
+                    press again to stop and open in Studio. Want to pick a region/mic/webcam first? Press{' '}
+                    <span className="font-mono text-ambercore-400">{formatAccel(recKey).join('+')}</span> for the bar.
                   </p>
                 </div>
               </div>

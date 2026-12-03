@@ -72,6 +72,7 @@ All global hotkeys can be customized or disabled in **Settings (⚙️)**. Press
 | `Ctrl+Shift+3` | `Ctrl+PrtSc` | Instant Full-Screen Screenshot → auto-copies PNG to clipboard |
 | `Ctrl+Shift+4` | `Shift+PrtSc` | Area Screenshot → open straight into Paint Studio |
 | `Ctrl+Shift+T` | — | Area OCR → extract on-screen text (`~65 ms`) & copy to clipboard |
+| `Ctrl+Shift+V` | — | **Instant Start / Stop Screen Recording** (silent — no Recording Bar popup) |
 | `Ctrl+Shift+R` | — | Show / hide floating Recording Bar (or stop active recording) |
 | `Ctrl+Shift+E` | — | Open / focus Recodme Studio & Library from System Tray |
 | `Esc` | — | Cancel active Snip or OCR overlay |

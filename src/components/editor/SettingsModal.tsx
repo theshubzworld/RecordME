@@ -27,6 +27,11 @@ const HOTKEY_ROWS: { field: HotkeyField; label: string; hint: string }[] = [
     hint: 'Drag over any text on screen → native Windows OCR copies text in ~70ms',
   },
   {
+    field: 'instantRecord',
+    label: 'Instant Start / Stop Recording (No Bar)',
+    hint: 'Starts recording immediately in background without opening the Recording Bar — press again to stop',
+  },
+  {
     field: 'toggleRecordHud',
     label: 'Show / Hide Recording Bar',
     hint: 'Summons floating recorder bar on demand (press again to hide or stop)',
@@ -321,12 +326,13 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
 
               <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
                 <div className="text-[11px] font-semibold text-slate-300">System Tray Left-Click Action</div>
-                <div className="grid grid-cols-3 gap-1 bg-obsidian-950 p-1 rounded-lg">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-obsidian-950 p-1 rounded-lg">
                   {(
                     [
-                      ['area-screenshot', 'Area Screenshot'],
-                      ['toggle-hud', 'Recording Bar'],
-                      ['open-studio', 'Open Studio'],
+                      ['area-screenshot', 'Area Shot'],
+                      ['instant-record', 'Instant Rec'],
+                      ['toggle-hud', 'Record Bar'],
+                      ['open-studio', 'Studio'],
                     ] as [TrayClickAction, string][]
                   ).map(([val, lbl]) => (
                     <button

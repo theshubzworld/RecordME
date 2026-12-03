@@ -62,6 +62,7 @@ export const HudWindow: React.FC = () => {
   const pauseStartRef = useRef(0);
   const captureSizeRef = useRef({ width: 1920, height: 1080 });
   const stopRecordingRef = useRef<() => void>(() => {});
+  const startRecordingRef = useRef<(opts?: { instant?: boolean }) => void>(() => {});
 
   useEffect(() => {
     window.recodme.getDisplays().then(setDisplays).catch(() => {});
@@ -84,10 +85,15 @@ export const HudWindow: React.FC = () => {
       stopRecordingRef.current();
     });
 
+    const unsubInstantStart = window.recodme.onInstantStartRecordingRequest(() => {
+      startRecordingRef.current({ instant: true });
+    });
+
     return () => {
       unsubRegion();
       unsubSource();
       unsubTrayStop();
+      unsubInstantStart();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -142,20 +148,29 @@ export const HudWindow: React.FC = () => {
     });
   }
 
-  async function startRecording() {
+  async function startRecording(opts?: { instant?: boolean }) {
     if (isRecording) return;
     setStatusMsg('');
+    const isInstant = Boolean(opts?.instant);
 
-    if (mode === 'region' && !selectedRegion) {
+    // For instant headless recording without the bar, default cleanly to full screen if no region was pre-selected
+    const effectiveMode: CaptureMode = isInstant && mode === 'region' && !selectedRegion ? 'screen' : mode;
+    if (effectiveMode === 'region' && !selectedRegion) {
       await window.recodme.openRegionSelector();
       return;
     }
 
+    const displayList = displays.length > 0 ? displays : await window.recodme.getDisplays().catch(() => []);
+    if (displays.length === 0 && displayList.length > 0) setDisplays(displayList);
+
     let targetSource = selectedSource;
-    if (mode !== 'region' && (!targetSource || (mode === 'window' && targetSource.type !== 'window'))) {
+    if (
+      effectiveMode !== 'region' &&
+      (!targetSource || (effectiveMode === 'window' && targetSource.type !== 'window'))
+    ) {
       const fresh = await window.recodme.getSources();
       targetSource =
-        (mode === 'window'
+        (effectiveMode === 'window'
           ? fresh.find((s) => s.type === 'window')
           : fresh.find((s) => s.type === 'screen')) || fresh[0] || null;
       if (!targetSource) {
@@ -165,17 +180,18 @@ export const HudWindow: React.FC = () => {
       setSelectedSource(targetSource);
     }
 
-    if (countdownSec > 0) {
+    // Instant headless recording starts immediately without countdown or popping up any window
+    if (!isInstant && countdownSec > 0) {
       const ok = await window.recodme.runCountdown(countdownSec);
       if (!ok) return;
     }
 
     try {
-      const primary = displays.find((d) => d.primary) || displays[0];
+      const primary = displayList.find((d) => d.primary) || displayList[0];
       const activeDisp =
-        mode === 'region' && selectedRegion
-          ? displays.find((d) => d.id === selectedRegion.displayId) || primary
-          : displays.find((d) => String(d.id) === targetSource?.displayId) || primary;
+        effectiveMode === 'region' && selectedRegion
+          ? displayList.find((d) => d.id === selectedRegion.displayId) || primary
+          : displayList.find((d) => String(d.id) === targetSource?.displayId) || primary;
 
       const targetPhysSize = activeDisp
         ? {
@@ -553,6 +569,7 @@ export const HudWindow: React.FC = () => {
     }
   }
   stopRecordingRef.current = stopRecording;
+  startRecordingRef.current = startRecording;
 
   async function takeScreenshot() {
     if (isRecording) return;
@@ -736,7 +753,7 @@ export const HudWindow: React.FC = () => {
           {!isRecording ? (
             <>
               <button
-                onClick={startRecording}
+                onClick={() => startRecording()}
                 className="flex items-center gap-2 px-4 py-2 rounded-full bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-xs tracking-wide shadow-amberGlow transition active:scale-95"
               >
                 <span className="w-2.5 h-2.5 rounded-full bg-signal-red ring-2 ring-obsidian-950/30" />

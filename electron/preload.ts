@@ -29,6 +29,14 @@ const api = {
   hudMinimize: () => ipcRenderer.send('hud:minimize'),
   openEditor: (projectFolderPath?: string) => ipcRenderer.invoke('window:open-editor', projectFolderPath),
   showHud: () => ipcRenderer.invoke('window:show-hud'),
+  toggleInstantRecording: (): Promise<boolean> => ipcRenderer.invoke('recording:toggle-instant'),
+  onInstantStartRecordingRequest: (cb: () => void): (() => void) => {
+    const fn = () => cb();
+    ipcRenderer.on('recording:instant-start', fn);
+    return () => {
+      ipcRenderer.removeListener('recording:instant-start', fn);
+    };
+  },
   openRegionSelector: (displayId?: number) => ipcRenderer.invoke('window:open-region-selector', displayId),
   setRegionRecordingBorder: (region: RegionRect | null) => ipcRenderer.send('region:set-recording-border', region),
   openSourceSelector: (tab?: 'screen' | 'window') => ipcRenderer.invoke('window:open-source-selector', tab),

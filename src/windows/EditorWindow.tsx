@@ -994,17 +994,17 @@ export const EditorWindow: React.FC = () => {
               </button>
 
               <button
-                onClick={() => window.recodme.showHud()}
+                onClick={() => window.recodme.toggleInstantRecording()}
                 className="p-3 rounded-xl bg-obsidian-900/80 hover:bg-obsidian-800 border border-white/[0.08] hover:border-rose-500/40 transition space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-extrabold text-white">Record Bar</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-white/15 font-mono text-[10px] font-bold text-slate-300">
-                    Ctrl+Shift+R
+                  <span className="text-[11px] font-extrabold text-white">Instant Record</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-rose-500/35 font-mono text-[10px] font-bold text-rose-300">
+                    Ctrl+Shift+V
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Hidden in tray until needed. Press to toggle the Recording HUD or stop recording.
+                  Starts/stops screen recording immediately with NO bar popup (or Ctrl+Shift+R for the bar).
                 </p>
               </button>
             </div>

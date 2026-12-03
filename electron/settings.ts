@@ -9,6 +9,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     fullScreenshot: 'CommandOrControl+Shift+3',
     areaPaintScreenshot: 'CommandOrControl+Shift+4',
     areaOcr: 'CommandOrControl+Shift+T',
+    instantRecord: 'CommandOrControl+Shift+V',
     toggleRecordHud: 'CommandOrControl+Shift+R',
     openStudio: 'CommandOrControl+Shift+E',
   },

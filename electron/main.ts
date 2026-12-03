@@ -111,6 +111,7 @@ let hotkeyStatus: HotkeyStatus = {
   fullScreenshot: false,
   areaPaintScreenshot: false,
   areaOcr: false,
+  instantRecord: false,
   toggleRecordHud: false,
   openStudio: false,
   printScreen: false,
@@ -144,12 +145,14 @@ function loadWindowRoute(win: BrowserWindow, mode: string, extraQuery: Record<st
   }
 }
 
-function createHudWindow() {
+function createHudWindow(showOnReady = true) {
   if (hudWindow && !hudWindow.isDestroyed()) {
-    if (hudWindow.isMinimized()) hudWindow.restore();
-    hudWindow.show();
-    hudWindow.focus();
-    updateTrayMenu(isCurrentlyRecording);
+    if (showOnReady) {
+      if (hudWindow.isMinimized()) hudWindow.restore();
+      hudWindow.show();
+      hudWindow.focus();
+      updateTrayMenu(isCurrentlyRecording);
+    }
     return hudWindow;
   }
 
@@ -169,7 +172,7 @@ function createHudWindow() {
     transparent: true,
     resizable: false,
     alwaysOnTop: true,
-    skipTaskbar: false,
+    skipTaskbar: !showOnReady,
     hasShadow: false,
     backgroundColor: '#00000000',
     icon: getIconPath('recodme.ico'),
@@ -183,14 +186,16 @@ function createHudWindow() {
 
   hudWindow.setAlwaysOnTop(true, 'screen-saver');
   hudWindow.setContentProtection(hudContentProtection);
-  hudWindow.once('ready-to-show', () => {
-    if (!hudWindow || hudWindow.isDestroyed()) return;
-    hudWindow.showInactive();
-    // Re-apply after HWND becomes visible so Windows 11 WGC enforces WDA_EXCLUDEFROMCAPTURE reliably
-    hudWindow.setContentProtection(hudContentProtection);
-    hudWindow.moveTop();
-    updateTrayMenu(isCurrentlyRecording);
-  });
+  if (showOnReady) {
+    hudWindow.once('ready-to-show', () => {
+      if (!hudWindow || hudWindow.isDestroyed()) return;
+      hudWindow.showInactive();
+      // Re-apply after HWND becomes visible so Windows 11 WGC enforces WDA_EXCLUDEFROMCAPTURE reliably
+      hudWindow.setContentProtection(hudContentProtection);
+      hudWindow.moveTop();
+      updateTrayMenu(isCurrentlyRecording);
+    });
+  }
   loadWindowRoute(hudWindow, 'hud');
 
   hudWindow.on('close', (e) => {
@@ -413,7 +418,32 @@ function toggleRecordingHud() {
     hudWindow.hide();
     updateTrayMenu(isCurrentlyRecording);
   } else {
-    createHudWindow();
+    createHudWindow(true);
+  }
+}
+
+async function toggleInstantRecording() {
+  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
+    hudWindow.webContents.send('recording:stop-from-tray');
+    return;
+  }
+  // Ensure hidden recorder engine exists without EVER showing the floating Recording Bar
+  const existed = Boolean(hudWindow && !hudWindow.isDestroyed());
+  const win = createHudWindow(false);
+  if (!existed || win.webContents.isLoading()) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      win.webContents.once('did-finish-load', () => setTimeout(done, 220));
+      setTimeout(done, 2500);
+    });
+  }
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('recording:instant-start');
   }
 }
 
@@ -457,6 +487,9 @@ function applyGlobalHotkeys(): HotkeyStatus {
     fullScreenshot: tryReg(h.fullScreenshot, () => triggerFullScreenScreenshot(undefined, false)),
     areaPaintScreenshot: tryReg(h.areaPaintScreenshot, () => triggerAreaScreenshot(undefined, false, 'paint')),
     areaOcr: tryReg(h.areaOcr, () => triggerAreaScreenshot(undefined, false, 'ocr')),
+    instantRecord: tryReg(h.instantRecord, () => {
+      void toggleInstantRecording();
+    }),
     toggleRecordHud: tryReg(h.toggleRecordHud, () => toggleRecordingHud()),
     openStudio: tryReg(h.openStudio, () => createEditorWindow()),
     printScreen: false,
@@ -747,7 +780,13 @@ function setupTray() {
   tray.setToolTip('Recodme — Click for Area Screenshot • Right-click for Menu');
   updateTrayMenu(false);
   tray.on('click', () => {
-    if (appSettings.trayClickAction === 'toggle-hud') {
+    if (isCurrentlyRecording) {
+      void toggleInstantRecording();
+      return;
+    }
+    if (appSettings.trayClickAction === 'instant-record') {
+      void toggleInstantRecording();
+    } else if (appSettings.trayClickAction === 'toggle-hud') {
       toggleRecordingHud();
     } else if (appSettings.trayClickAction === 'open-studio') {
       createEditorWindow();
@@ -761,17 +800,33 @@ function updateTrayMenu(isRecording: boolean) {
   if (!tray) return;
   const h = appSettings.hotkeys;
   const hudVisible = Boolean(hudWindow && !hudWindow.isDestroyed() && hudWindow.isVisible());
+  tray.setToolTip(
+    isRecording
+      ? `● Recodme — Recording… (${formatAcceleratorLabel(h.instantRecord)} or click tray to Stop)`
+      : 'Recodme — Click for Area Screenshot • Right-click for Menu'
+  );
   const menu = Menu.buildFromTemplate([
-    { label: 'Recodme — Background Capture Active', enabled: false },
+    { label: isRecording ? '● Recodme — Recording Active' : 'Recodme — Background Capture Active', enabled: false },
     { type: 'separator' as const },
     ...(isRecording
       ? [
           {
-            label: `Stop Recording (${formatAcceleratorLabel(h.toggleRecordHud)})`,
+            label: `Stop Recording (${formatAcceleratorLabel(h.instantRecord)} / ${formatAcceleratorLabel(h.toggleRecordHud)})`,
             click: () => hudWindow?.webContents.send('recording:stop-from-tray'),
           },
         ]
       : [
+          {
+            label: `Instant Record Screen — No Bar (${formatAcceleratorLabel(h.instantRecord)})`,
+            click: () => {
+              void toggleInstantRecording();
+            },
+          },
+          {
+            label: `${hudVisible ? 'Hide' : 'Show'} Recording Bar (${formatAcceleratorLabel(h.toggleRecordHud)})`,
+            click: () => toggleRecordingHud(),
+          },
+          { type: 'separator' as const },
           {
             label: `Area Screenshot (${formatAcceleratorLabel(h.areaScreenshot)}${hotkeyStatus.printScreen ? ' / PrtSc' : ''})`,
             click: () => triggerAreaScreenshot(undefined, false, 'copy'),
@@ -789,10 +844,6 @@ function updateTrayMenu(isRecording: boolean) {
             click: () => triggerFullScreenScreenshot(undefined, false),
           },
           { type: 'separator' as const },
-          {
-            label: `${hudVisible ? 'Hide' : 'Show'} Recording Bar (${formatAcceleratorLabel(h.toggleRecordHud)})`,
-            click: () => toggleRecordingHud(),
-          },
           {
             label: `Open Studio & Library (${formatAcceleratorLabel(h.openStudio)})`,
             click: () => createEditorWindow(),
@@ -940,10 +991,15 @@ function registerIpc() {
   });
 
   ipcMain.handle('window:show-hud', () => {
-    createHudWindow();
+    createHudWindow(true);
     if (editorWindow && !editorWindow.isDestroyed()) {
       editorWindow.minimize();
     }
+    return true;
+  });
+
+  ipcMain.handle('recording:toggle-instant', async () => {
+    await toggleInstantRecording();
     return true;
   });
 
