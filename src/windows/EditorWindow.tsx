@@ -985,7 +985,7 @@ export const EditorWindow: React.FC = () => {
                 <Video className="w-4 h-4 text-ambercore-400" /> Library ({totalLibraryCount})
               </button>
             </div>
-            <div className="mt-7 w-full max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
+            <div className="mt-7 w-full max-w-3xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-left">
               <button
                 onClick={() => window.recodme.captureAreaScreenshot()}
                 className="p-3 rounded-xl bg-obsidian-900/80 hover:bg-obsidian-800 border border-white/[0.08] hover:border-ambercore-500/40 transition space-y-1"
@@ -993,11 +993,11 @@ export const EditorWindow: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-white">Instant Snip</span>
                   <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-ambercore-500/35 font-mono text-[10px] font-bold text-ambercore-300">
-                    PrtSc / Ctrl+Shift+2
+                    PrtSc
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Drag & release anywhere → auto-copies PNG to clipboard with corner Edit/OCR toast.
+                  Drag & release anywhere → auto-copies PNG with corner Edit/OCR toast.
                 </p>
               </button>
 
@@ -1012,7 +1012,22 @@ export const EditorWindow: React.FC = () => {
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Drag over any on-screen text → copies clean text via native Windows OCR (~65 ms).
+                  Drag over any on-screen text → copies clean text offline (~65 ms).
+                </p>
+              </button>
+
+              <button
+                onClick={() => window.recodme.startAreaRecordResizer()}
+                className="p-3 rounded-xl bg-obsidian-900/80 hover:bg-obsidian-800 border border-white/[0.08] hover:border-sky-500/40 transition space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-white">Area Record</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-300">
+                    Ctrl+Shift+A
+                  </kbd>
+                </div>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  Opens capture resizer — adjust frame, press Enter & record immediately.
                 </p>
               </button>
 
@@ -1027,7 +1042,7 @@ export const EditorWindow: React.FC = () => {
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Starts/stops screen recording immediately with NO bar popup (or Ctrl+Shift+R for the bar).
+                  Starts/stops full-screen recording with zero bar popup (Ctrl+Shift+R for bar).
                 </p>
               </button>
             </div>

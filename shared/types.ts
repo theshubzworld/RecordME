@@ -433,7 +433,7 @@ export interface ScreenshotSummary {
   sizeBytes: number;
 }
 
-export type TrayClickAction = 'area-screenshot' | 'instant-record' | 'toggle-hud' | 'open-studio';
+export type TrayClickAction = 'area-screenshot' | 'area-record' | 'instant-record' | 'toggle-hud' | 'open-studio';
 
 export type GroqWhisperModel = 'whisper-large-v3-turbo' | 'whisper-large-v3';
 
@@ -460,6 +460,7 @@ export interface AppSettings {
     fullScreenshot: string;      // e.g. 'CommandOrControl+Shift+3'
     areaPaintScreenshot: string; // e.g. 'CommandOrControl+Shift+4'
     areaOcr: string;             // e.g. 'CommandOrControl+Shift+T'
+    areaRecord: string;          // e.g. 'CommandOrControl+Shift+A' — opens Area Resizer, then starts recording immediately!
     instantRecord: string;       // e.g. 'CommandOrControl+Shift+V' — starts/stops recording silently with NO bar!
     toggleRecordHud: string;     // e.g. 'CommandOrControl+Shift+R'
     openStudio: string;          // e.g. 'CommandOrControl+Shift+E'
@@ -469,12 +470,12 @@ export interface AppSettings {
   minimizeToTrayOnClose: boolean;// Closing Editor hides silently to tray instead of quitting
   launchAtLogin: boolean;        // Auto-start silently in tray on Windows boot
   trayClickAction: TrayClickAction;
-  groqApiKey?: string;           // Saved locally in userData/recodme-settings.json for Groq Whisper subtitles/lyrics
+  groqApiKey?: string;           // Saved locally in userData/recordme-settings.json for Groq Whisper subtitles/lyrics
   groqWhisperModel?: GroqWhisperModel;
   storage?: {
-    screenshotsDir?: string;     // Custom folder for flat PNG screenshots (empty = Videos\Recodme\Screenshots)
-    exportsDir?: string;         // Custom folder for MP4/GIF/SRT exports (empty = Videos\Recodme\Exports)
-    projectsDir?: string;        // Custom folder for .recodme video projects (empty = Videos\Recodme\Projects)
+    screenshotsDir?: string;     // Custom folder for flat PNG screenshots (empty = Videos\Recordme\Screenshots)
+    exportsDir?: string;         // Custom folder for MP4/GIF/SRT exports (empty = Videos\Recordme\Exports)
+    projectsDir?: string;        // Custom folder for .recodme video projects (empty = Videos\Recordme\Projects)
   };
 }
 
@@ -483,6 +484,7 @@ export interface HotkeyStatus {
   fullScreenshot: boolean;
   areaPaintScreenshot: boolean;
   areaOcr: boolean;
+  areaRecord: boolean;
   instantRecord: boolean;
   toggleRecordHud: boolean;
   openStudio: boolean;

@@ -82,6 +82,7 @@ export const ShortcutsModal: React.FC<{
   const fullKey = hk?.fullScreenshot || 'CommandOrControl+Shift+3';
   const paintKey = hk?.areaPaintScreenshot || 'CommandOrControl+Shift+4';
   const ocrKey = hk?.areaOcr || 'CommandOrControl+Shift+T';
+  const areaRecKey = hk?.areaRecord || 'CommandOrControl+Shift+A';
   const instantRecKey = hk?.instantRecord || 'CommandOrControl+Shift+V';
   const recKey = hk?.toggleRecordHud || 'CommandOrControl+Shift+R';
   const studioKey = hk?.openStudio || 'CommandOrControl+Shift+E';
@@ -106,6 +107,10 @@ export const ShortcutsModal: React.FC<{
     {
       keys: formatAccel(ocrKey),
       label: 'Area OCR → extracts on-screen text (~65 ms) & copies to Clipboard',
+    },
+    {
+      keys: formatAccel(areaRecKey),
+      label: 'Area Resizer → Start Recording (resize box, hit Enter to record; press again to stop)',
     },
     {
       keys: formatAccel(instantRecKey),
@@ -265,20 +270,23 @@ export const ShortcutsModal: React.FC<{
                   </p>
                 </div>
 
-                {/* Workflow 4: Instant Headless & On-Demand Recording */}
+                {/* Workflow 4: Area Resizer & Instant Headless Recording */}
                 <div className="p-3.5 rounded-xl bg-obsidian-950/75 border border-white/[0.08] space-y-2">
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-2 text-xs font-extrabold text-white">
                       <Video className="w-4 h-4 text-rose-400 shrink-0" />
-                      4. Instant Recording (No Bar)
+                      4. Area Resizer & Instant Recording
                     </div>
-                    <div className="flex items-center">{renderKeyPills(formatAccel(instantRecKey))}</div>
+                    <div className="flex items-center">
+                      {renderKeyPills(formatAccel(areaRecKey), formatAccel(instantRecKey).join('+'))}
+                    </div>
                   </div>
                   <p className="text-[11px] leading-relaxed text-slate-400">
-                    Press <span className="font-mono text-ambercore-400">{formatAccel(instantRecKey).join('+')}</span>{' '}
-                    to start recording immediately with <strong className="text-slate-200">zero bar popup</strong>;
-                    press again to stop and open in Studio. Want to pick a region/mic/webcam first? Press{' '}
-                    <span className="font-mono text-ambercore-400">{formatAccel(recKey).join('+')}</span> for the bar.
+                    Press <span className="font-mono text-ambercore-400">{formatAccel(areaRecKey).join('+')}</span> to
+                    open the <strong className="text-slate-200">Area Resizer</strong> — drag edges, hit{' '}
+                    <span className="font-mono text-slate-200">Enter</span> and recording starts immediately! Or press{' '}
+                    <span className="font-mono text-ambercore-400">{formatAccel(instantRecKey).join('+')}</span> for
+                    zero-bar full-screen recording. Press again to stop.
                   </p>
                 </div>
               </div>

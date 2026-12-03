@@ -27,6 +27,11 @@ const HOTKEY_ROWS: { field: HotkeyField; label: string; hint: string }[] = [
     hint: 'Drag over any text on screen → native Windows OCR copies text in ~70ms',
   },
   {
+    field: 'areaRecord',
+    label: 'Select Area Resizer → Start Recording',
+    hint: 'Opens resizable capture box — press Enter or Start Recording to record immediately (press again to stop)',
+  },
+  {
     field: 'instantRecord',
     label: 'Instant Start / Stop Recording (No Bar)',
     hint: 'Starts recording immediately in background without opening the Recording Bar — press again to stop',
@@ -57,8 +62,17 @@ function normalizeRecordmeSubfolder(
   const clean = pickedDir.replace(/[\\/]+$/, '');
   const parts = clean.split(/[\\/]/).filter(Boolean);
   const last = (parts[parts.length - 1] || '').toLowerCase();
+  const prev = (parts[parts.length - 2] || '').toLowerCase();
   if (last === sub.toLowerCase()) return clean;
   if (last === 'recodme' || last === 'recordme') return `${clean}\\${sub}`;
+  // If user picked an existing Recordme\Screenshots (or Exports/Projects) folder as base, pivot cleanly to sibling
+  if (
+    (last === 'screenshots' || last === 'exports' || last === 'projects') &&
+    (prev === 'recordme' || prev === 'recodme')
+  ) {
+    const parentBase = clean.replace(/[\\/][^\\/]+$/, '');
+    return `${parentBase}\\${sub}`;
+  }
   return `${clean}\\Recordme\\${sub}`;
 }
 
@@ -160,6 +174,8 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
     setSettings(res.settings);
     setStatus(res.hotkeyStatus);
     setRecordingField(null);
+    const dirs = await window.recodme.getStorageDirs?.().catch(() => null);
+    if (dirs) setResolvedDirs(dirs);
     showToast('Hotkeys & Tray settings reset to defaults', 'info');
   }
 
@@ -347,10 +363,11 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
 
               <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
                 <div className="text-[11px] font-semibold text-slate-300">System Tray Left-Click Action</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-obsidian-950 p-1 rounded-lg">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1 bg-obsidian-950 p-1 rounded-lg">
                   {(
                     [
                       ['area-screenshot', 'Area Shot'],
+                      ['area-record', 'Area Rec'],
                       ['instant-record', 'Instant Rec'],
                       ['toggle-hud', 'Record Bar'],
                       ['open-studio', 'Studio'],

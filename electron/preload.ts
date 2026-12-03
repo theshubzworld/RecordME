@@ -30,8 +30,10 @@ const api = {
   openEditor: (projectFolderPath?: string) => ipcRenderer.invoke('window:open-editor', projectFolderPath),
   showHud: () => ipcRenderer.invoke('window:show-hud'),
   toggleInstantRecording: (): Promise<boolean> => ipcRenderer.invoke('recording:toggle-instant'),
-  onInstantStartRecordingRequest: (cb: () => void): (() => void) => {
-    const fn = () => cb();
+  startAreaRecordResizer: (displayId?: number): Promise<boolean> =>
+    ipcRenderer.invoke('recording:start-area-resizer', displayId),
+  onInstantStartRecordingRequest: (cb: (payload?: { region?: RegionRect }) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, payload?: { region?: RegionRect }) => cb(payload);
     ipcRenderer.on('recording:instant-start', fn);
     return () => {
       ipcRenderer.removeListener('recording:instant-start', fn);

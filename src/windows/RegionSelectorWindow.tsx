@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Move, X } from 'lucide-react';
+import { Check, Maximize2, Move, X } from 'lucide-react';
 
 type DragMode =
   | null
@@ -22,22 +22,50 @@ interface Box {
 }
 
 const MIN_SIZE = 80;
+const LAST_BOX_KEY = 'recordme_last_region_box_v1';
+
+function loadInitialBox(): Box {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  try {
+    const raw = localStorage.getItem(LAST_BOX_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as Partial<Box>;
+      if (
+        typeof saved.x === 'number' &&
+        typeof saved.y === 'number' &&
+        typeof saved.width === 'number' &&
+        typeof saved.height === 'number' &&
+        saved.width >= MIN_SIZE &&
+        saved.height >= MIN_SIZE
+      ) {
+        const width = Math.min(vw, Math.max(MIN_SIZE, Math.round(saved.width)));
+        const height = Math.min(vh, Math.max(MIN_SIZE, Math.round(saved.height)));
+        const x = Math.max(0, Math.min(vw - width, Math.round(saved.x)));
+        const y = Math.max(0, Math.min(vh - height, Math.round(saved.y)));
+        return { x, y, width, height };
+      }
+    }
+  } catch {
+    // ignore invalid saved box
+  }
+  const w = Math.min(1120, Math.round(vw * 0.68));
+  const h = Math.min(630, Math.round(vh * 0.68));
+  return {
+    x: Math.round((vw - w) / 2),
+    y: Math.round((vh - h) / 2),
+    width: w,
+    height: h,
+  };
+}
 
 export const RegionSelectorWindow: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const displayId = Number(params.get('displayId') || 0);
   const scaleFactor = Number(params.get('scale') || 1);
+  const autoRecord = params.get('autoRecord') === '1';
 
-  const [box, setBox] = useState<Box>(() => {
-    const w = Math.min(1120, Math.round(window.innerWidth * 0.68));
-    const h = Math.min(630, Math.round(window.innerHeight * 0.68));
-    return {
-      x: Math.round((window.innerWidth - w) / 2),
-      y: Math.round((window.innerHeight - h) / 2),
-      width: w,
-      height: h,
-    };
-  });
+  const [box, setBox] = useState<Box>(() => loadInitialBox());
 
   const dragRef = useRef<{
     mode: DragMode;
@@ -111,6 +139,11 @@ export const RegionSelectorWindow: React.FC = () => {
   }
 
   function handlePointerUp() {
+    const d = dragRef.current;
+    if (d.mode === 'draw' && (box.width < 24 || box.height < 24)) {
+      // Prevent accidental single click outside the box from wiping out the resizer frame
+      setBox(d.originBox);
+    }
     dragRef.current.mode = null;
   }
 
@@ -125,12 +158,29 @@ export const RegionSelectorWindow: React.FC = () => {
     });
   }
 
+  function applyFullScreen() {
+    setBox({
+      x: 0,
+      y: 0,
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+  }
+
   function confirm() {
-    window.recodme.submitRegionSelection({
-      x: Math.round(box.x),
-      y: Math.round(box.y),
+    const finalBox: Box = {
+      x: Math.max(0, Math.round(box.x)),
+      y: Math.max(0, Math.round(box.y)),
       width: Math.max(MIN_SIZE, Math.round(box.width)),
       height: Math.max(MIN_SIZE, Math.round(box.height)),
+    };
+    try {
+      localStorage.setItem(LAST_BOX_KEY, JSON.stringify(finalBox));
+    } catch {
+      // ignore storage errors
+    }
+    window.recodme.submitRegionSelection({
+      ...finalBox,
       viewportWidth: Math.max(1, Math.round(window.innerWidth)),
       viewportHeight: Math.max(1, Math.round(window.innerHeight)),
       displayId,
@@ -142,6 +192,10 @@ export const RegionSelectorWindow: React.FC = () => {
   const vh = window.innerHeight;
   const rightEdge = Math.min(vw, box.x + box.width);
   const bottomEdge = Math.min(vh, box.y + box.height);
+  const canConfirm = box.width >= MIN_SIZE && box.height >= MIN_SIZE;
+
+  // Place contextual floating record button cleanly below the box (or tucked inside bottom-right if near bottom edge)
+  const floatingActionInside = bottomEdge > vh - 58;
 
   return (
     <div
@@ -174,9 +228,11 @@ export const RegionSelectorWindow: React.FC = () => {
       {/* Top Floating Control Bar */}
       <div
         data-region-ui
-        className="fixed top-5 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-full studio-glass shadow-studio z-30"
+        className="fixed top-5 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-full studio-glass shadow-studio z-30 whitespace-nowrap"
       >
-        <span className="text-xs font-bold text-ambercore-400">Drag edges or draw new area</span>
+        <span className="text-xs font-bold text-ambercore-400">
+          {autoRecord ? 'Resize or draw area → Start Recording' : 'Drag edges or draw new area'}
+        </span>
         <div className="h-4 w-px bg-white/10" />
         <button
           onClick={() => applyPreset(1280, 720)}
@@ -196,12 +252,34 @@ export const RegionSelectorWindow: React.FC = () => {
         >
           1:1 Square
         </button>
+        <button
+          onClick={applyFullScreen}
+          title="Snap to full display"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-obsidian-800 hover:bg-obsidian-700 text-slate-200 transition"
+        >
+          <Maximize2 className="w-3 h-3 text-ambercore-400" /> Full
+        </button>
         <div className="h-4 w-px bg-white/10" />
         <button
+          disabled={!canConfirm}
           onClick={confirm}
-          className="flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-ambercore-500 text-white font-extrabold text-xs hover:bg-ambercore-400 shadow-amberGlow transition"
+          className={`flex items-center gap-1.5 px-3.5 py-1 rounded-full font-extrabold text-xs transition disabled:opacity-45 ${
+            autoRecord
+              ? 'bg-signal-red hover:bg-red-500 text-white shadow-lg shadow-red-500/30'
+              : 'bg-ambercore-500 text-white hover:bg-ambercore-400 shadow-amberGlow'
+          }`}
         >
-          <Check className="w-3.5 h-3.5" /> Confirm Area
+          {autoRecord ? (
+            <>
+              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+              Start Recording
+              <span className="ml-0.5 text-[10px] font-mono opacity-80">(Enter)</span>
+            </>
+          ) : (
+            <>
+              <Check className="w-3.5 h-3.5" /> Confirm Area
+            </>
+          )}
         </button>
         <button
           onClick={() => window.recodme.submitRegionSelection(null)}
@@ -223,50 +301,100 @@ export const RegionSelectorWindow: React.FC = () => {
             width: box.width,
             height: box.height,
           }}
-          className="fixed z-20 border-2 border-ambercore-400 rounded-md cursor-move bg-transparent"
+          className={`fixed z-20 border-2 rounded-md cursor-move bg-transparent ${
+            autoRecord ? 'border-signal-red' : 'border-ambercore-400'
+          }`}
         >
           {/* Live Size + Move Hint Pill */}
-          <div className="absolute -top-9 left-0 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-obsidian-900/95 border border-ambercore-500/70 shadow-studio pointer-events-none">
-            <Move className="w-3 h-3 text-ambercore-400" />
-            <span className="font-mono text-xs font-bold text-ambercore-300">
+          <div
+            className={`absolute ${
+              box.y < 42 ? 'top-2.5' : '-top-9'
+            } left-0 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-obsidian-900/95 border shadow-studio pointer-events-none ${
+              autoRecord ? 'border-signal-red/70' : 'border-ambercore-500/70'
+            }`}
+          >
+            <Move className={`w-3 h-3 ${autoRecord ? 'text-signal-red' : 'text-ambercore-400'}`} />
+            <span className="font-mono text-xs font-bold text-white">
               {Math.round(box.width)} × {Math.round(box.height)} px
             </span>
           </div>
 
+          {/* Quick-Start Floating Pill right at bottom-right of selection when in autoRecord mode */}
+          {autoRecord && canConfirm && (
+            <div
+              data-region-ui
+              onPointerDown={(e) => e.stopPropagation()}
+              className={`absolute right-2 ${
+                floatingActionInside ? 'bottom-3' : '-bottom-12'
+              } flex items-center gap-1.5 z-30`}
+            >
+              <button
+                onClick={confirm}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-signal-red hover:bg-red-500 text-white font-extrabold text-xs shadow-studio border border-white/20 transition active:scale-95"
+              >
+                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+                Record This Area
+              </button>
+              <button
+                onClick={() => window.recodme.submitRegionSelection(null)}
+                title="Cancel (Esc)"
+                className="px-2.5 py-1.5 rounded-full bg-obsidian-900/90 hover:bg-obsidian-800 text-slate-300 hover:text-white border border-white/15 text-xs font-bold transition"
+              >
+                Esc
+              </button>
+            </div>
+          )}
+
           {/* 4 Corner Handles */}
           <div
             onPointerDown={(e) => startDrag(e, 'nw')}
-            className="absolute -top-2 -left-2 w-4 h-4 rounded-full bg-ambercore-400 border-2 border-obsidian-950 cursor-nwse-resize shadow"
+            className={`absolute -top-2 -left-2 w-4 h-4 rounded-full border-2 border-obsidian-950 cursor-nwse-resize shadow ${
+              autoRecord ? 'bg-signal-red' : 'bg-ambercore-400'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 'ne')}
-            className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-ambercore-400 border-2 border-obsidian-950 cursor-nesw-resize shadow"
+            className={`absolute -top-2 -right-2 w-4 h-4 rounded-full border-2 border-obsidian-950 cursor-nesw-resize shadow ${
+              autoRecord ? 'bg-signal-red' : 'bg-ambercore-400'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 'sw')}
-            className="absolute -bottom-2 -left-2 w-4 h-4 rounded-full bg-ambercore-400 border-2 border-obsidian-950 cursor-nesw-resize shadow"
+            className={`absolute -bottom-2 -left-2 w-4 h-4 rounded-full border-2 border-obsidian-950 cursor-nesw-resize shadow ${
+              autoRecord ? 'bg-signal-red' : 'bg-ambercore-400'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 'se')}
-            className="absolute -bottom-2 -right-2 w-4 h-4 rounded-full bg-ambercore-400 border-2 border-obsidian-950 cursor-nwse-resize shadow"
+            className={`absolute -bottom-2 -right-2 w-4 h-4 rounded-full border-2 border-obsidian-950 cursor-nwse-resize shadow ${
+              autoRecord ? 'bg-signal-red' : 'bg-ambercore-400'
+            }`}
           />
 
           {/* 4 Edge Midpoint Handles */}
           <div
             onPointerDown={(e) => startDrag(e, 'n')}
-            className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-10 h-3 rounded-full bg-ambercore-400/90 border border-obsidian-950 cursor-ns-resize"
+            className={`absolute -top-1.5 left-1/2 -translate-x-1/2 w-10 h-3 rounded-full border border-obsidian-950 cursor-ns-resize ${
+              autoRecord ? 'bg-signal-red/90' : 'bg-ambercore-400/90'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 's')}
-            className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-10 h-3 rounded-full bg-ambercore-400/90 border border-obsidian-950 cursor-ns-resize"
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-10 h-3 rounded-full border border-obsidian-950 cursor-ns-resize ${
+              autoRecord ? 'bg-signal-red/90' : 'bg-ambercore-400/90'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 'w')}
-            className="absolute top-1/2 -left-1.5 -translate-y-1/2 w-3 h-10 rounded-full bg-ambercore-400/90 border border-obsidian-950 cursor-ew-resize"
+            className={`absolute top-1/2 -left-1.5 -translate-y-1/2 w-3 h-10 rounded-full border border-obsidian-950 cursor-ew-resize ${
+              autoRecord ? 'bg-signal-red/90' : 'bg-ambercore-400/90'
+            }`}
           />
           <div
             onPointerDown={(e) => startDrag(e, 'e')}
-            className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-10 rounded-full bg-ambercore-400/90 border border-obsidian-950 cursor-ew-resize"
+            className={`absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-10 rounded-full border border-obsidian-950 cursor-ew-resize ${
+              autoRecord ? 'bg-signal-red/90' : 'bg-ambercore-400/90'
+            }`}
           />
         </div>
       )}

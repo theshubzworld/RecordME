@@ -114,6 +114,7 @@ let hotkeyStatus: HotkeyStatus = {
   fullScreenshot: false,
   areaPaintScreenshot: false,
   areaOcr: false,
+  areaRecord: false,
   instantRecord: false,
   toggleRecordHud: false,
   openStudio: false,
@@ -122,7 +123,7 @@ let hotkeyStatus: HotkeyStatus = {
 let tray: Tray | null = null;
 let activeProjectPath: string | null = null;
 let activeScreenshotPath: string | null = null;
-let regionSelectorPurpose: 'recording' | 'screenshot' = 'recording';
+let regionSelectorPurpose: 'recording' | 'record-now' | 'screenshot' = 'recording';
 let hudContentProtection = true;
 const telemetry = new TelemetryRecorder();
 const nativeRecorder = new NativeWindowsRecorder();
@@ -426,11 +427,7 @@ function toggleRecordingHud() {
   }
 }
 
-async function toggleInstantRecording() {
-  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
-    hudWindow.webContents.send('recording:stop-from-tray');
-    return;
-  }
+async function ensureHiddenHudReady(): Promise<BrowserWindow | null> {
   // Ensure hidden recorder engine exists without EVER showing the floating Recording Bar
   const existed = Boolean(hudWindow && !hudWindow.isDestroyed());
   const win = createHudWindow(false);
@@ -446,9 +443,36 @@ async function toggleInstantRecording() {
       setTimeout(done, 2500);
     });
   }
+  return win && !win.isDestroyed() ? win : null;
+}
+
+async function toggleInstantRecording() {
+  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
+    hudWindow.webContents.send('recording:stop-from-tray');
+    return;
+  }
+  const win = await ensureHiddenHudReady();
   if (win && !win.isDestroyed()) {
     win.webContents.send('recording:instant-start');
   }
+}
+
+async function triggerAreaRecordingResizer(displayId?: number, minimizeEditor = false) {
+  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
+    hudWindow.webContents.send('recording:stop-from-tray');
+    return;
+  }
+  if (regionWindow && !regionWindow.isDestroyed() && regionSelectorPurpose === 'record-now') {
+    regionWindow.close();
+    regionWindow = null;
+    return;
+  }
+  if (minimizeEditor && editorWindow && !editorWindow.isDestroyed() && editorWindow.isVisible()) {
+    editorWindow.minimize();
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  regionSelectorPurpose = 'record-now';
+  createRegionSelectorWindow(displayId, true);
 }
 
 function openSettingsInEditor() {
@@ -491,6 +515,9 @@ function applyGlobalHotkeys(): HotkeyStatus {
     fullScreenshot: tryReg(h.fullScreenshot, () => triggerFullScreenScreenshot(undefined, false)),
     areaPaintScreenshot: tryReg(h.areaPaintScreenshot, () => triggerAreaScreenshot(undefined, false, 'paint')),
     areaOcr: tryReg(h.areaOcr, () => triggerAreaScreenshot(undefined, false, 'ocr')),
+    areaRecord: tryReg(h.areaRecord, () => {
+      void triggerAreaRecordingResizer(undefined, false);
+    }),
     instantRecord: tryReg(h.instantRecord, () => {
       void toggleInstantRecording();
     }),
@@ -571,12 +598,15 @@ async function triggerFullScreenScreenshot(displayId?: number, hideEditor = fals
   }
 }
 
-function createRegionSelectorWindow(displayId?: number) {
+function createRegionSelectorWindow(displayId?: number, autoRecord = false) {
   if (regionWindow && !regionWindow.isDestroyed()) {
     regionWindow.close();
   }
   const displays = screen.getAllDisplays();
-  const target = displays.find((d) => d.id === displayId) || screen.getPrimaryDisplay();
+  const target =
+    (displayId !== undefined ? displays.find((d) => d.id === displayId) : undefined) ||
+    screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ||
+    screen.getPrimaryDisplay();
 
   regionWindow = new BrowserWindow({
     x: target.bounds.x,
@@ -607,9 +637,11 @@ function createRegionSelectorWindow(displayId?: number) {
   loadWindowRoute(regionWindow, 'region', {
     displayId: String(target.id),
     scale: String(target.scaleFactor),
+    autoRecord: autoRecord ? '1' : '0',
   });
   regionWindow.on('closed', () => {
     regionWindow = null;
+    regionSelectorPurpose = 'recording';
   });
 }
 
@@ -661,10 +693,12 @@ function showRegionRecordingBorder(region: RegionRect | null) {
   const displays = screen.getAllDisplays();
   const disp = displays.find((d) => d.id === region.displayId) || screen.getPrimaryDisplay();
   const pad = 4;
-  const x = Math.round(disp.bounds.x + region.x - pad);
-  const y = Math.round(disp.bounds.y + region.y - pad);
-  const w = Math.max(40, Math.round(region.width + pad * 2));
-  const h = Math.max(40, Math.round(region.height + pad * 2));
+  const x = Math.max(disp.bounds.x, Math.round(disp.bounds.x + region.x - pad));
+  const y = Math.max(disp.bounds.y, Math.round(disp.bounds.y + region.y - pad));
+  const maxW = disp.bounds.x + disp.bounds.width - x;
+  const maxH = disp.bounds.y + disp.bounds.height - y;
+  const w = Math.max(40, Math.min(maxW, Math.round(region.width + pad * 2)));
+  const h = Math.max(40, Math.min(maxH, Math.round(region.height + pad * 2)));
 
   regionBorderWindow = new BrowserWindow({
     x,
@@ -788,7 +822,9 @@ function setupTray() {
       void toggleInstantRecording();
       return;
     }
-    if (appSettings.trayClickAction === 'instant-record') {
+    if (appSettings.trayClickAction === 'area-record') {
+      void triggerAreaRecordingResizer(undefined, false);
+    } else if (appSettings.trayClickAction === 'instant-record') {
       void toggleInstantRecording();
     } else if (appSettings.trayClickAction === 'toggle-hud') {
       toggleRecordingHud();
@@ -815,11 +851,17 @@ function updateTrayMenu(isRecording: boolean) {
     ...(isRecording
       ? [
           {
-            label: `Stop Recording (${formatAcceleratorLabel(h.instantRecord)} / ${formatAcceleratorLabel(h.toggleRecordHud)})`,
+            label: `Stop Recording (${formatAcceleratorLabel(h.areaRecord)} / ${formatAcceleratorLabel(h.instantRecord)})`,
             click: () => hudWindow?.webContents.send('recording:stop-from-tray'),
           },
         ]
       : [
+          {
+            label: `Record Selected Area — Resizer (${formatAcceleratorLabel(h.areaRecord)})`,
+            click: () => {
+              void triggerAreaRecordingResizer(undefined, false);
+            },
+          },
           {
             label: `Instant Record Screen — No Bar (${formatAcceleratorLabel(h.instantRecord)})`,
             click: () => {
@@ -1007,9 +1049,14 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.handle('recording:start-area-resizer', async (_e, displayId?: number) => {
+    await triggerAreaRecordingResizer(displayId, true);
+    return true;
+  });
+
   ipcMain.handle('window:open-region-selector', (_e, displayId?: number) => {
     regionSelectorPurpose = 'recording';
-    createRegionSelectorWindow(displayId);
+    createRegionSelectorWindow(displayId, false);
     return true;
   });
 
@@ -1050,6 +1097,16 @@ function registerIpc() {
       }
       return;
     }
+    if (purpose === 'record-now') {
+      if (!region) return;
+      // Wait for transparent resizer overlay to completely disappear from DWM before frame 1 is grabbed
+      await new Promise((r) => setTimeout(r, 160));
+      const win = await ensureHiddenHudReady();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('recording:instant-start', { region });
+      }
+      return;
+    }
     hudWindow?.webContents.send('region:selected', region);
   });
 
@@ -1079,7 +1136,7 @@ function registerIpc() {
     if (hudWindow && !hudWindow.isDestroyed()) {
       hudWindow.setContentProtection(hudContentProtection);
     }
-    if (isRecording && editorWindow && !editorWindow.isDestroyed()) {
+    if (isRecording && editorWindow && !editorWindow.isDestroyed() && editorWindow.isVisible()) {
       editorWindow.minimize();
     }
     if (!isRecording) {
@@ -1738,12 +1795,17 @@ function registerIpc() {
   ipcMain.handle('settings:reset', () => {
     appSettings = saveAppSettings({
       ...DEFAULT_APP_SETTINGS,
+      groqApiKey: appSettings.groqApiKey || '',
+      groqWhisperModel: appSettings.groqWhisperModel || DEFAULT_APP_SETTINGS.groqWhisperModel,
       hotkeys: { ...DEFAULT_APP_SETTINGS.hotkeys },
       storage: { ...DEFAULT_APP_SETTINGS.storage },
     });
     syncStorageOverrides();
     applyLoginItemSetting(appSettings.launchAtLogin);
     const status = applyGlobalHotkeys();
+    if (editorWindow && !editorWindow.isDestroyed()) {
+      editorWindow.webContents.send('screenshot:library-updated');
+    }
     return { settings: appSettings, hotkeyStatus: status };
   });
   // Temporarily pause global hotkeys while user is recording a new key combo inside SettingsModal

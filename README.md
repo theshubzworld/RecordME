@@ -72,6 +72,7 @@ All global hotkeys can be customized or disabled in **Settings (⚙️)**. Press
 | `Ctrl+Shift+3` | `Ctrl+PrtSc` | Instant Full-Screen Screenshot → auto-copies PNG to clipboard |
 | `Ctrl+Shift+4` | `Shift+PrtSc` | Area Screenshot → open straight into Paint Studio |
 | `Ctrl+Shift+T` | — | Area OCR → extract on-screen text (`~65 ms`) & copy to clipboard |
+| `Ctrl+Shift+A` | — | **Area Resizer → Start Recording** (adjust capture box, hit `Enter` to record; press again to stop) |
 | `Ctrl+Shift+V` | — | **Instant Start / Stop Screen Recording** (silent — no Recording Bar popup) |
 | `Ctrl+Shift+R` | — | Show / hide floating Recording Bar (or stop active recording) |
 | `Ctrl+Shift+E` | — | Open / focus Recordme Studio & Library from System Tray |
@@ -157,7 +158,7 @@ npm run package:win
 ```
 
 Output is generated in `release/`:
-- `release/Recordme Setup 1.2.0.exe` — Windows NSIS installer (custom install directory, Desktop & Start Menu shortcuts)
+- `release/Recordme Setup 1.2.1.exe` — Windows NSIS installer (custom install directory, Desktop & Start Menu shortcuts)
 
 ---
 

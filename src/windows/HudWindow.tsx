@@ -61,8 +61,9 @@ export const HudWindow: React.FC = () => {
   const pausedTotalRef = useRef(0);
   const pauseStartRef = useRef(0);
   const captureSizeRef = useRef({ width: 1920, height: 1080 });
+  const startingRecordingRef = useRef(false);
   const stopRecordingRef = useRef<() => void>(() => {});
-  const startRecordingRef = useRef<(opts?: { instant?: boolean }) => void>(() => {});
+  const startRecordingRef = useRef<(opts?: { instant?: boolean; region?: RegionRect }) => void>(() => {});
 
   useEffect(() => {
     window.recodme.getDisplays().then(setDisplays).catch(() => {});
@@ -85,8 +86,8 @@ export const HudWindow: React.FC = () => {
       stopRecordingRef.current();
     });
 
-    const unsubInstantStart = window.recodme.onInstantStartRecordingRequest(() => {
-      startRecordingRef.current({ instant: true });
+    const unsubInstantStart = window.recodme.onInstantStartRecordingRequest((payload) => {
+      startRecordingRef.current({ instant: true, region: payload?.region });
     });
 
     return () => {
@@ -148,14 +149,25 @@ export const HudWindow: React.FC = () => {
     });
   }
 
-  async function startRecording(opts?: { instant?: boolean }) {
-    if (isRecording) return;
+  async function startRecording(opts?: { instant?: boolean; region?: RegionRect }) {
+    if (isRecording || startingRecordingRef.current) return;
+    startingRecordingRef.current = true;
     setStatusMsg('');
     const isInstant = Boolean(opts?.instant);
+    const activeRegion = opts?.region ?? selectedRegion;
+    if (opts?.region) {
+      setSelectedRegion(opts.region);
+      setMode('region');
+    }
 
-    // For instant headless recording without the bar, default cleanly to full screen if no region was pre-selected
-    const effectiveMode: CaptureMode = isInstant && mode === 'region' && !selectedRegion ? 'screen' : mode;
-    if (effectiveMode === 'region' && !selectedRegion) {
+    // Ctrl+Shift+A passes an explicit region; Ctrl+Shift+V (instant without region) always records clean full screen
+    const effectiveMode: CaptureMode = opts?.region
+      ? 'region'
+      : isInstant
+        ? 'screen'
+        : mode;
+    if (effectiveMode === 'region' && !activeRegion) {
+      startingRecordingRef.current = false;
       await window.recodme.openRegionSelector();
       return;
     }
@@ -174,6 +186,7 @@ export const HudWindow: React.FC = () => {
           ? fresh.find((s) => s.type === 'window')
           : fresh.find((s) => s.type === 'screen')) || fresh[0] || null;
       if (!targetSource) {
+        startingRecordingRef.current = false;
         setStatusMsg('No capture source available');
         return;
       }
@@ -183,14 +196,17 @@ export const HudWindow: React.FC = () => {
     // Instant headless recording starts immediately without countdown or popping up any window
     if (!isInstant && countdownSec > 0) {
       const ok = await window.recodme.runCountdown(countdownSec);
-      if (!ok) return;
+      if (!ok) {
+        startingRecordingRef.current = false;
+        return;
+      }
     }
 
     try {
       const primary = displayList.find((d) => d.primary) || displayList[0];
       const activeDisp =
-        effectiveMode === 'region' && selectedRegion
-          ? displayList.find((d) => d.id === selectedRegion.displayId) || primary
+        effectiveMode === 'region' && activeRegion
+          ? displayList.find((d) => d.id === activeRegion.displayId) || primary
           : displayList.find((d) => String(d.id) === targetSource?.displayId) || primary;
 
       const targetPhysSize = activeDisp
@@ -203,7 +219,7 @@ export const HudWindow: React.FC = () => {
       let telemetryBounds = activeDisp?.bounds || { x: 0, y: 0, width: 1920, height: 1080 };
       let desktopSourceId = targetSource?.id || '';
 
-      if (effectiveMode === 'region' && selectedRegion) {
+      if (effectiveMode === 'region' && activeRegion) {
         const fresh = await window.recodme.getSources();
         const screenSrc =
           fresh.find((s) => s.type === 'screen' && String(activeDisp?.id) === s.displayId) ||
@@ -211,10 +227,10 @@ export const HudWindow: React.FC = () => {
         if (!screenSrc) throw new Error('Unable to find display for selected region');
         desktopSourceId = screenSrc.id;
         telemetryBounds = {
-          x: (activeDisp?.bounds.x || 0) + selectedRegion.x,
-          y: (activeDisp?.bounds.y || 0) + selectedRegion.y,
-          width: selectedRegion.width,
-          height: selectedRegion.height,
+          x: (activeDisp?.bounds.x || 0) + activeRegion.x,
+          y: (activeDisp?.bounds.y || 0) + activeRegion.y,
+          width: activeRegion.width,
+          height: activeRegion.height,
         };
       } else if (targetSource?.bounds) {
         telemetryBounds = targetSource.bounds;
@@ -241,19 +257,25 @@ export const HudWindow: React.FC = () => {
         fps?: number;
       };
 
-      if (effectiveMode === 'region' && selectedRegion) {
-        const logicalW = Math.max(1, selectedRegion.viewportWidth || activeDisp?.bounds.width || physDisplayW);
-        const logicalH = Math.max(1, selectedRegion.viewportHeight || activeDisp?.bounds.height || physDisplayH);
-        const normX = Math.max(0, Math.min(1, selectedRegion.x / logicalW));
-        const normY = Math.max(0, Math.min(1, selectedRegion.y / logicalH));
-        const normW = Math.max(0.02, Math.min(1 - normX, selectedRegion.width / logicalW));
-        const normH = Math.max(0.02, Math.min(1 - normY, selectedRegion.height / logicalH));
-        const pxX = physDisplayX + Math.round(normX * physDisplayW);
-        const pxY = physDisplayY + Math.round(normY * physDisplayH);
-        const pxW = Math.max(64, Math.round(normW * physDisplayW));
-        const pxH = Math.max(64, Math.round(normH * physDisplayH));
-        recW = pxW - (pxW % 2);
-        recH = pxH - (pxH % 2);
+      if (effectiveMode === 'region' && activeRegion) {
+        const logicalW = Math.max(1, activeRegion.viewportWidth || activeDisp?.bounds.width || physDisplayW);
+        const logicalH = Math.max(1, activeRegion.viewportHeight || activeDisp?.bounds.height || physDisplayH);
+        const normX = Math.max(0, Math.min(1, activeRegion.x / logicalW));
+        const normY = Math.max(0, Math.min(1, activeRegion.y / logicalH));
+        const normW = Math.max(0.02, Math.min(1 - normX, activeRegion.width / logicalW));
+        const normH = Math.max(0.02, Math.min(1 - normY, activeRegion.height / logicalH));
+        const rawPxW = Math.max(64, Math.min(physDisplayW, Math.round(normW * physDisplayW)));
+        const rawPxH = Math.max(64, Math.min(physDisplayH, Math.round(normH * physDisplayH)));
+        recW = Math.max(64, rawPxW - (rawPxW % 2));
+        recH = Math.max(64, rawPxH - (rawPxH % 2));
+        const pxX = Math.max(
+          physDisplayX,
+          Math.min(physDisplayX + physDisplayW - recW, physDisplayX + Math.round(normX * physDisplayW))
+        );
+        const pxY = Math.max(
+          physDisplayY,
+          Math.min(physDisplayY + physDisplayH - recH, physDisplayY + Math.round(normY * physDisplayH))
+        );
         nativeOpts = { mode: 'region', offsetX: pxX, offsetY: pxY, width: recW, height: recH, fps: 30 };
       } else if (effectiveMode === 'window' && targetSource?.name) {
         nativeOpts = { mode: 'window', windowTitle: targetSource.name, fps: 30 };
@@ -273,8 +295,8 @@ export const HudWindow: React.FC = () => {
       screenRecorderRef.current = null;
 
       if (nativeStarted) {
-        if (effectiveMode === 'region' && selectedRegion) {
-          window.recodme.setRegionRecordingBorder(selectedRegion);
+        if (effectiveMode === 'region' && activeRegion) {
+          window.recodme.setRegionRecordingBorder(activeRegion);
         }
         // Capture system audio loopback in parallel via Chromium audio-only MediaRecorder
         if (systemAudio) {
@@ -312,7 +334,7 @@ export const HudWindow: React.FC = () => {
         const rawScreenStream = await acquireDesktopStream(
           desktopSourceId,
           systemAudio,
-          mode === 'window' ? undefined : targetPhysSize
+          effectiveMode === 'window' ? undefined : targetPhysSize
         );
         activeStreamsRef.current.push(rawScreenStream);
 
@@ -322,7 +344,7 @@ export const HudWindow: React.FC = () => {
         recW = vSettings.width || targetPhysSize?.width || 1920;
         recH = vSettings.height || targetPhysSize?.height || 1080;
 
-        if (mode === 'region' && selectedRegion) {
+        if (effectiveMode === 'region' && activeRegion) {
           const srcVideo = document.createElement('video');
           srcVideo.srcObject = rawScreenStream;
           srcVideo.muted = true;
@@ -335,13 +357,13 @@ export const HudWindow: React.FC = () => {
 
           const actualW = srcVideo.videoWidth || recW;
           const actualH = srcVideo.videoHeight || recH;
-          const logicalW = Math.max(1, selectedRegion.viewportWidth || activeDisp?.bounds.width || actualW);
-          const logicalH = Math.max(1, selectedRegion.viewportHeight || activeDisp?.bounds.height || actualH);
+          const logicalW = Math.max(1, activeRegion.viewportWidth || activeDisp?.bounds.width || actualW);
+          const logicalH = Math.max(1, activeRegion.viewportHeight || activeDisp?.bounds.height || actualH);
 
-          const normX = Math.max(0, Math.min(1, selectedRegion.x / logicalW));
-          const normY = Math.max(0, Math.min(1, selectedRegion.y / logicalH));
-          const normW = Math.max(0.02, Math.min(1 - normX, selectedRegion.width / logicalW));
-          const normH = Math.max(0.02, Math.min(1 - normY, selectedRegion.height / logicalH));
+          const normX = Math.max(0, Math.min(1, activeRegion.x / logicalW));
+          const normY = Math.max(0, Math.min(1, activeRegion.y / logicalH));
+          const normW = Math.max(0.02, Math.min(1 - normX, activeRegion.width / logicalW));
+          const normH = Math.max(0.02, Math.min(1 - normY, activeRegion.height / logicalH));
 
           const cropX = Math.round(normX * actualW);
           const cropY = Math.round(normY * actualH);
@@ -366,7 +388,7 @@ export const HudWindow: React.FC = () => {
           const croppedStream = cropCanvas.captureStream(60);
           rawScreenStream.getAudioTracks().forEach((t) => croppedStream.addTrack(t));
           recordStream = croppedStream;
-          window.recodme.setRegionRecordingBorder(selectedRegion);
+          window.recodme.setRegionRecordingBorder(activeRegion);
         }
 
         const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
@@ -459,6 +481,8 @@ export const HudWindow: React.FC = () => {
       console.error(err);
       setStatusMsg(err instanceof Error ? err.message : 'Failed to start recording');
       cleanupStreams();
+    } finally {
+      startingRecordingRef.current = false;
     }
   }
 
