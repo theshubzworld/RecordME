@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   Film,
   FolderOpen,
   Home,
@@ -26,13 +27,18 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { BrandWordmark } from '../components/BrandMark';
+import { BrandMark, BrandWordmark } from '../components/BrandMark';
 import { PreviewStage } from '../components/editor/PreviewStage';
 import { InspectorSidebar } from '../components/editor/InspectorSidebar';
 import { TimelineDock } from '../components/editor/TimelineDock';
 import { ExportModal } from '../components/editor/ExportModal';
 import { ShortcutsModal } from '../components/editor/ShortcutsModal';
 import { SettingsModal } from '../components/editor/SettingsModal';
+import {
+  MediaPreviewModal,
+  MediaPreviewThumb,
+  type PreviewableItem,
+} from '../components/editor/MediaPreviewThumb';
 import { ScreenshotStudio } from '../components/screenshot/ScreenshotStudio';
 import { useEditorStore } from '../store/editorStore';
 import { useScreenshotStore } from '../store/screenshotStore';
@@ -82,6 +88,8 @@ export const EditorWindow: React.FC = () => {
   const [editingName, setEditingName] = useState('');
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
+  const [quickPreviewItem, setQuickPreviewItem] = useState<PreviewableItem | null>(null);
+  const [homeGalleryTab, setHomeGalleryTab] = useState<LibraryFilter>('all');
 
   useEffect(() => {
     bootstrap();
@@ -448,6 +456,17 @@ export const EditorWindow: React.FC = () => {
     !projectQuery.trim() ? true : item.data.name.toLowerCase().includes(projectQuery.toLowerCase())
   );
 
+  const homeGalleryItems: UnifiedItem[] = [
+    ...(homeGalleryTab === 'screenshots'
+      ? []
+      : projects.map((data): UnifiedItem => ({ kind: 'video', data }))),
+    ...(homeGalleryTab === 'videos'
+      ? []
+      : screenshots.map((data): UnifiedItem => ({ kind: 'screenshot', data }))),
+  ]
+    .sort((a, b) => Date.parse(b.data.updatedAt) - Date.parse(a.data.updatedAt))
+    .slice(0, 12);
+
   const totalLibraryCount = projects.length + screenshots.length;
   const activeName = project ? project.name : shot ? shot.name : '';
   const activeSaveStatus = project ? saveStatus : shotSaveStatus;
@@ -802,29 +821,41 @@ export const EditorWindow: React.FC = () => {
                             </button>
                           </div>
                         ) : (
-                          <button onClick={() => handleOpenItem(item)} className="w-full text-left">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                {item.kind === 'screenshot' ? (
-                                  <ImageIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                ) : (
-                                  <Film className="w-3.5 h-3.5 text-ambercore-400 shrink-0" />
+                          <button onClick={() => handleOpenItem(item)} className="w-full text-left space-y-2">
+                            <MediaPreviewThumb
+                              kind={item.kind}
+                              filePath={item.kind === 'screenshot' ? item.data.imageFile : item.data.screenFile}
+                              durationMs={item.kind === 'video' ? item.data.durationMs : undefined}
+                              width={item.data.width}
+                              height={item.data.height}
+                              releaseMedia={deletingPath === fp}
+                              compact
+                              onQuickPreview={() => setQuickPreviewItem(item)}
+                            />
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {item.kind === 'screenshot' ? (
+                                    <ImageIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                                  ) : (
+                                    <Film className="w-3.5 h-3.5 text-ambercore-400 shrink-0" />
+                                  )}
+                                  <span className="text-xs font-bold text-slate-100 truncate">{item.data.name}</span>
+                                </div>
+                                {isActive && (
+                                  <span className="shrink-0 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-ambercore-500 text-white">
+                                    Open
+                                  </span>
                                 )}
-                                <span className="text-xs font-bold text-slate-100 truncate">{item.data.name}</span>
                               </div>
-                              {isActive && (
-                                <span className="shrink-0 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-ambercore-500 text-white">
-                                  Open
+                              <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1 font-mono">
+                                <span>
+                                  {item.kind === 'video'
+                                    ? `${(item.data.durationMs / 1000).toFixed(1)}s • ${item.data.width}×${item.data.height}`
+                                    : `Screenshot • ${item.data.width}×${item.data.height}`}
                                 </span>
-                              )}
-                            </div>
-                            <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1 font-mono">
-                              <span>
-                                {item.kind === 'video'
-                                  ? `${(item.data.durationMs / 1000).toFixed(1)}s • ${item.data.width}×${item.data.height}`
-                                  : `Screenshot • ${item.data.width}×${item.data.height}`}
-                              </span>
-                              <span>{formatBytes(item.data.sizeBytes)}</span>
+                                <span>{formatBytes(item.data.sizeBytes)}</span>
+                              </div>
                             </div>
                           </button>
                         )}
@@ -853,6 +884,13 @@ export const EditorWindow: React.FC = () => {
                             </div>
                           ) : (
                             <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => setQuickPreviewItem(item)}
+                                title="Quick Preview"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-ambercore-300 hover:bg-white/5 transition"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 onClick={() => {
                                   setEditingPath(fp);
@@ -926,17 +964,18 @@ export const EditorWindow: React.FC = () => {
             <TimelineDock />
           </div>
         ) : (
-          /* Empty Welcome Studio State */
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-20 h-20 rounded-3xl studio-glass border-ambercore-500/40 shadow-amberGlow flex items-center justify-center mb-5">
-              <Film className="w-9 h-9 text-ambercore-400" />
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">
-              Welcome to <span className="text-ambercore-400">Recordme</span> Studio
-            </h1>
-            <p className="mt-2 text-sm text-slate-400 max-w-lg">
-              Record crisp videos with smart zoom & cursor effects, or snap screenshots (<span className="font-mono text-ambercore-400">Ctrl+Shift+2</span> Area / <span className="font-mono text-ambercore-400">Ctrl+Shift+3</span> Screen) and annotate with paint, blur, pixelate, arrows, and text.
-            </p>
+          /* Welcome Home Studio + Recent Captures Visual Preview Gallery */
+          <div className="flex-1 overflow-y-auto px-8 py-7">
+            <div className="max-w-5xl mx-auto flex flex-col items-center text-center">
+              <div className="w-20 h-20 rounded-3xl studio-glass border-ambercore-500/35 shadow-studio flex items-center justify-center mb-4">
+                <BrandMark size={54} />
+              </div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-white">
+                Welcome to <span className="text-ambercore-400">Recordme</span> Studio
+              </h1>
+              <p className="mt-1.5 text-sm text-slate-400 max-w-lg">
+                Record crisp videos with smart zoom & cursor effects, or snap screenshots (<span className="font-mono text-ambercore-400">PrtSc</span> / <span className="font-mono text-ambercore-400">Ctrl+Shift+2</span>) and annotate with paint, blur, arrows, and text.
+              </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 onClick={() => window.recodme.showHud()}
@@ -1062,6 +1101,113 @@ export const EditorWindow: React.FC = () => {
                 Customize Hotkeys & Tray
               </button>
             </div>
+
+            {/* Recent Captures Visual Preview Gallery (Screenshots + Hover-Play Videos) */}
+            {totalLibraryCount > 0 && (
+              <section className="mt-8 w-full text-left border-t border-white/[0.08] pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-sm font-extrabold text-white">Recent Captures</h2>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      Hover videos to preview · Click to edit · Click eye for Quick Peek
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center gap-0.5 bg-obsidian-900 p-1 rounded-lg border border-white/[0.08]">
+                      {(
+                        [
+                          ['all', `All (${totalLibraryCount})`],
+                          ['videos', `Videos (${projects.length})`],
+                          ['screenshots', `Shots (${screenshots.length})`],
+                        ] as [LibraryFilter, string][]
+                      ).map(([id, lbl]) => (
+                        <button
+                          key={id}
+                          onClick={() => setHomeGalleryTab(id)}
+                          className={`px-2.5 py-1 rounded-md text-[10px] font-bold transition ${
+                            homeGalleryTab === id
+                              ? 'bg-ambercore-500 text-white'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => {
+                        refreshLibrary();
+                        setShowProjects(true);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-obsidian-900 hover:bg-obsidian-800 border border-white/10 text-[11px] font-bold text-ambercore-300 transition"
+                    >
+                      All in Library →
+                    </button>
+                  </div>
+                </div>
+
+                {homeGalleryItems.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500 rounded-xl bg-obsidian-900/50 border border-white/[0.06]">
+                    No items in this filter yet.
+                  </div>
+                ) : (
+                  <div
+                    data-home-preview-gallery
+                    className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5"
+                  >
+                    {homeGalleryItems.map((item) => {
+                      const fp = item.data.folderPath;
+                      return (
+                        <div
+                          key={fp}
+                          onClick={() => handleOpenItem(item)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleOpenItem(item);
+                            }
+                          }}
+                          className="group rounded-xl bg-obsidian-900/80 hover:bg-obsidian-800/90 border border-white/[0.08] hover:border-ambercore-500/50 p-2.5 transition cursor-pointer flex flex-col gap-2 shadow-sm"
+                        >
+                          <MediaPreviewThumb
+                            kind={item.kind}
+                            filePath={item.kind === 'screenshot' ? item.data.imageFile : item.data.screenFile}
+                            durationMs={item.kind === 'video' ? item.data.durationMs : undefined}
+                            width={item.data.width}
+                            height={item.data.height}
+                            releaseMedia={deletingPath === fp}
+                            onQuickPreview={() => setQuickPreviewItem(item)}
+                          />
+                          <div className="min-w-0 px-0.5">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-bold text-slate-100 truncate">{item.data.name}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  window.recodme.revealInExplorer(fp);
+                                }}
+                                title="Reveal in Windows Explorer"
+                                className="p-1 rounded-md text-slate-500 hover:text-white hover:bg-white/10 opacity-0 group-hover:opacity-100 transition shrink-0"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-mono mt-0.5">
+                              <span>{new Date(item.data.updatedAt).toLocaleDateString()}</span>
+                              <span>{formatBytes(item.data.sizeBytes)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+            </div>
           </div>
         )}
       </div>
@@ -1099,6 +1245,17 @@ export const EditorWindow: React.FC = () => {
         onOpenSettings={() => setShowSettings(true)}
       />
       <SettingsModal open={showSettings} onClose={() => setShowSettings(false)} />
+      <MediaPreviewModal
+        item={quickPreviewItem}
+        onClose={() => setQuickPreviewItem(null)}
+        onOpenInStudio={handleOpenItem}
+        onCopyImage={() => {
+          if (quickPreviewItem?.kind === 'screenshot') {
+            window.recodme.shotToastCopy(quickPreviewItem.data.folderPath);
+            showToast('Screenshot copied to Clipboard', 'success');
+          }
+        }}
+      />
     </div>
   );
 };

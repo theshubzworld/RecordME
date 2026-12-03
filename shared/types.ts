@@ -254,6 +254,7 @@ export interface ProjectSummary {
   id: string;
   name: string;
   folderPath: string;
+  screenFile?: string;
   updatedAt: string;
   durationMs: number;
   width: number;

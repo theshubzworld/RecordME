@@ -9,16 +9,16 @@
 
 <br>
 
-<a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-6d4aff?style=for-the-badge" alt="Download for Windows"></a>
+<a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-e5483f?style=for-the-badge" alt="Download for Windows"></a>
 
 <br>
 
-[![Latest release](https://img.shields.io/github/v/release/theshubzworld/RecordME?style=flat-square&color=8b6eff&label=release)](https://github.com/theshubzworld/RecordME/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/theshubzworld/RecordME/total?style=flat-square&color=38bdf8)](https://github.com/theshubzworld/RecordME/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-6d4aff?style=flat-square)](https://github.com/theshubzworld/RecordME/releases)
-[![Built with](https://img.shields.io/badge/Electron%20%2B%20React%20%2B%20FFmpeg-8b6eff?style=flat-square)](#-building-from-source)
+[![Latest release](https://img.shields.io/github/v/release/theshubzworld/RecordME?style=flat-square&color=1c1b22&label=release)](https://github.com/theshubzworld/RecordME/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/theshubzworld/RecordME/total?style=flat-square&color=f59e0b)](https://github.com/theshubzworld/RecordME/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-e5483f?style=flat-square)](https://github.com/theshubzworld/RecordME/releases)
+[![Built with](https://img.shields.io/badge/Electron%20%2B%20React%20%2B%20FFmpeg-1c1b22?style=flat-square)](#-building-from-source)
 [![License](https://img.shields.io/badge/license-Apache%202.0-10b981?style=flat-square)](LICENSE)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-38bdf8?style=flat-square)](#-contributing)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-f59e0b?style=flat-square)](#-contributing)
 
 <br>
 

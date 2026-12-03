@@ -187,6 +187,7 @@ export function listProjects(): ProjectSummary[] {
       id: proj.id,
       name: proj.name,
       folderPath: proj.folderPath,
+      screenFile: proj.media.screenFile,
       updatedAt: proj.updatedAt,
       durationMs: proj.media.durationMs,
       width: proj.media.width,
