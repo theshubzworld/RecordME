@@ -1,0 +1,216 @@
+import type { RecordingTelemetry, SpeedRegion, TrimRegion, ZoomRegion } from '../../shared/types';
+
+export interface SilenceDetectionResult {
+  trimRegions: TrimRegion[];
+  totalRemovedMs: number;
+  waveformPeaks: number[];
+}
+
+/**
+ * Client-side Voice Activity Detection (VAD) using WebAudio RMS envelope.
+ * Scans a recorded audio/video URL, extracts waveform peaks, and detects silent stretches
+ * cleanly with safety margins so spoken words never clip.
+ */
+export async function analyzeAudioForSilences(
+  mediaUrl: string,
+  options: {
+    thresholdDb?: number;
+    minSilenceMs?: number;
+    paddingMs?: number;
+  } = {}
+): Promise<SilenceDetectionResult> {
+  const thresholdDb = options.thresholdDb ?? -38;
+  const minSilenceMs = options.minSilenceMs ?? 650;
+  const paddingMs = options.paddingMs ?? 120;
+
+  const response = await fetch(mediaUrl);
+  const arrayBuf = await response.arrayBuffer();
+  const audioCtx = new AudioContext();
+  try {
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+    const channel = audioBuffer.getChannelData(0);
+    const sampleRate = audioBuffer.sampleRate;
+    const totalMs = audioBuffer.duration * 1000;
+
+    // 1. Waveform peaks (180 buckets for crisp timeline visualization)
+    const bucketCount = 180;
+    const bucketSamples = Math.max(1, Math.floor(channel.length / bucketCount));
+    const waveformPeaks: number[] = [];
+    for (let b = 0; b < bucketCount; b++) {
+      let peak = 0;
+      const start = b * bucketSamples;
+      const end = Math.min(channel.length, start + bucketSamples);
+      for (let i = start; i < end; i += 4) {
+        const v = Math.abs(channel[i]);
+        if (v > peak) peak = v;
+      }
+      waveformPeaks.push(peak);
+    }
+
+    // 2. RMS silence scan in 25ms windows
+    const windowMs = 25;
+    const winSamples = Math.max(1, Math.floor((sampleRate * windowMs) / 1000));
+    const thresholdAmp = Math.pow(10, thresholdDb / 20);
+
+    const trimRegions: TrimRegion[] = [];
+    let silenceStartMs: number | null = null;
+
+    for (let pos = 0; pos < channel.length; pos += winSamples) {
+      const end = Math.min(channel.length, pos + winSamples);
+      let sumSq = 0;
+      for (let i = pos; i < end; i++) {
+        sumSq += channel[i] * channel[i];
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, end - pos));
+      const tMs = (pos / sampleRate) * 1000;
+
+      if (rms < thresholdAmp) {
+        if (silenceStartMs === null) silenceStartMs = tMs;
+      } else if (silenceStartMs !== null) {
+        const span = tMs - silenceStartMs;
+        if (span >= minSilenceMs) {
+          const s = Math.round(silenceStartMs + paddingMs);
+          const e = Math.round(tMs - paddingMs);
+          if (e - s >= 250) {
+            trimRegions.push({
+              id: `trim-silence-${s}-${trimRegions.length}`,
+              startMs: s,
+              endMs: e,
+              reason: 'silence',
+            });
+          }
+        }
+        silenceStartMs = null;
+      }
+    }
+
+    if (silenceStartMs !== null && totalMs - silenceStartMs >= minSilenceMs) {
+      const s = Math.round(silenceStartMs + paddingMs);
+      const e = Math.round(totalMs);
+      if (e - s >= 250) {
+        trimRegions.push({
+          id: `trim-silence-${s}-${trimRegions.length}`,
+          startMs: s,
+          endMs: e,
+          reason: 'silence',
+        });
+      }
+    }
+
+    const totalRemovedMs = trimRegions.reduce((acc, r) => acc + (r.endMs - r.startMs), 0);
+    return { trimRegions, totalRemovedMs, waveformPeaks };
+  } finally {
+    await audioCtx.close();
+  }
+}
+
+/**
+ * Smart Zoom Suggestions from recorded click clusters & cursor dwell points.
+ */
+export function generateSmartZooms(telemetry: RecordingTelemetry, durationMs: number): ZoomRegion[] {
+  const clicks = telemetry.clicks.filter((c) => c.kind === 'down');
+  const zooms: ZoomRegion[] = [];
+  let lastEnd = -1000;
+
+  for (const click of clicks) {
+    const startMs = Math.max(0, click.t - 320);
+    const endMs = Math.min(durationMs, click.t + 1900);
+    if (startMs < lastEnd + 650 && zooms.length > 0) {
+      const prev = zooms[zooms.length - 1];
+      prev.endMs = Math.min(durationMs, Math.max(prev.endMs, endMs));
+      lastEnd = prev.endMs;
+      continue;
+    }
+    zooms.push({
+      id: `zoom-smart-${click.t}-${zooms.length}`,
+      startMs,
+      endMs,
+      scale: 1.85,
+      focusX: click.x,
+      focusY: click.y,
+      mode: 'auto',
+      easing: 'smooth',
+      inDurationMs: 400,
+      outDurationMs: 440,
+      followCursor: true,
+    });
+    lastEnd = endMs;
+  }
+
+  // Fallback dwell detection when no clicks were captured
+  if (zooms.length === 0 && telemetry.cursor.length > 20) {
+    let dwellStart = telemetry.cursor[0];
+    for (let i = 1; i < telemetry.cursor.length; i++) {
+      const s = telemetry.cursor[i];
+      const dist = Math.hypot(s.x - dwellStart.x, s.y - dwellStart.y);
+      if (dist > 0.05) {
+        const dwellDur = s.t - dwellStart.t;
+        if (dwellDur >= 1400 && dwellStart.t > lastEnd + 1000) {
+          zooms.push({
+            id: `zoom-dwell-${dwellStart.t}-${zooms.length}`,
+            startMs: Math.max(0, dwellStart.t - 200),
+            endMs: Math.min(durationMs, s.t + 400),
+            scale: 1.65,
+            focusX: dwellStart.x,
+            focusY: dwellStart.y,
+            mode: 'auto',
+            easing: 'glide',
+            inDurationMs: 420,
+            outDurationMs: 460,
+            followCursor: true,
+          });
+          lastEnd = s.t + 400;
+        }
+        dwellStart = s;
+      }
+    }
+  }
+
+  return zooms.slice(0, 16);
+}
+
+/**
+ * Automatic Pacing Improvements: detects long typing stretches or idle gaps
+ * and suggests 2x speed-up regions to keep viewer retention tight.
+ */
+export function generateSmartPacingSpeeds(
+  telemetry: RecordingTelemetry,
+  durationMs: number
+): SpeedRegion[] {
+  const speeds: SpeedRegion[] = [];
+  const keys = telemetry.keys.filter((k) => !k.isShortcut);
+  if (keys.length < 8) return speeds;
+
+  let burstStart = keys[0].t;
+  let prevT = keys[0].t;
+  let count = 1;
+
+  for (let i = 1; i < keys.length; i++) {
+    const k = keys[i];
+    if (k.t - prevT <= 550) {
+      count++;
+      prevT = k.t;
+    } else {
+      if (count >= 10 && prevT - burstStart >= 2200) {
+        speeds.push({
+          id: `speed-typing-${burstStart}-${speeds.length}`,
+          startMs: burstStart,
+          endMs: Math.min(durationMs, prevT + 250),
+          rate: 2.0,
+        });
+      }
+      burstStart = k.t;
+      prevT = k.t;
+      count = 1;
+    }
+  }
+  if (count >= 10 && prevT - burstStart >= 2200) {
+    speeds.push({
+      id: `speed-typing-${burstStart}-${speeds.length}`,
+      startMs: burstStart,
+      endMs: Math.min(durationMs, prevT + 250),
+      rate: 2.0,
+    });
+  }
+  return speeds;
+}

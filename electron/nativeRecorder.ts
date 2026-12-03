@@ -1,0 +1,213 @@
+import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { resolveFfmpegPath } from './ffmpeg';
+
+const execFileAsync = promisify(execFile);
+
+export interface NativeRecStartOptions {
+  mode: 'screen' | 'region' | 'window';
+  offsetX?: number;
+  offsetY?: number;
+  width?: number;
+  height?: number;
+  windowTitle?: string;
+  fps?: number;
+}
+
+export class NativeWindowsRecorder {
+  private proc: ChildProcess | null = null;
+  private segments: string[] = [];
+  private activeOptions: NativeRecStartOptions | null = null;
+  private sessionDir = '';
+  private paused = false;
+  private stderrBuf = '';
+
+  async start(opts: NativeRecStartOptions): Promise<{ ok: boolean; error?: string }> {
+    this.cleanup();
+    this.activeOptions = opts;
+    this.sessionDir = path.join(os.tmpdir(), `recodme-native-${Date.now()}`);
+    fs.mkdirSync(this.sessionDir, { recursive: true });
+    this.segments = [];
+    this.paused = false;
+    return this.spawnSegment();
+  }
+
+  private buildGdiArgs(opts: NativeRecStartOptions, outPath: string): string[] {
+    const fps = opts.fps || 30;
+    const args: string[] = [
+      '-y',
+      '-hide_banner',
+      '-loglevel', 'warning',
+      '-f', 'gdigrab',
+      '-framerate', String(fps),
+      '-draw_mouse', '0', // Hide Windows OS cursor from capture — Recodme draws its own smooth vector cursor!
+    ];
+
+    if (opts.mode === 'window' && opts.windowTitle) {
+      args.push('-i', `title=${opts.windowTitle}`);
+    } else {
+      const ox = Math.round(opts.offsetX || 0);
+      const oy = Math.round(opts.offsetY || 0);
+      const w = Math.max(64, Math.round(opts.width || 1920));
+      const h = Math.max(64, Math.round(opts.height || 1080));
+      const evenW = w - (w % 2);
+      const evenH = h - (h % 2);
+      args.push(
+        '-offset_x', String(ox),
+        '-offset_y', String(oy),
+        '-video_size', `${evenW}x${evenH}`,
+        '-i', 'desktop'
+      );
+    }
+
+    args.push(
+      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      '-c:v', 'libx264',
+      '-preset', 'ultrafast',
+      '-tune', 'zerolatency',
+      '-crf', '18',
+      '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart',
+      outPath
+    );
+    return args;
+  }
+
+  private async spawnSegment(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.activeOptions) return { ok: false, error: 'Missing recorder options' };
+    const ffmpeg = resolveFfmpegPath();
+    const segPath = path.join(this.sessionDir, `seg-${this.segments.length}.mp4`);
+    const args = this.buildGdiArgs(this.activeOptions, segPath);
+    this.stderrBuf = '';
+
+    const proc = spawn(ffmpeg, args, { stdio: ['pipe', 'ignore', 'pipe'] });
+    this.proc = proc;
+    proc.stderr?.on('data', (d) => {
+      this.stderrBuf += d.toString();
+    });
+
+    // Wait up to 700ms to confirm FFmpeg gdigrab initialized cleanly without crashing
+    const started = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      let settled = false;
+      const done = (res: { ok: boolean; error?: string }) => {
+        if (settled) return;
+        settled = true;
+        resolve(res);
+      };
+      proc.once('error', (err) => done({ ok: false, error: err.message }));
+      proc.once('close', (code) => {
+        done({ ok: false, error: this.stderrBuf.trim() || `FFmpeg exited early with code ${code}` });
+      });
+      setTimeout(() => done({ ok: true }), 650);
+    });
+
+    if (!started.ok) {
+      this.proc = null;
+      return started;
+    }
+
+    this.segments.push(segPath);
+    return { ok: true };
+  }
+
+  private async stopCurrentSegment(): Promise<void> {
+    const proc = this.proc;
+    this.proc = null;
+    if (!proc || proc.exitCode !== null) return;
+
+    await new Promise<void>((resolve) => {
+      const killer = setTimeout(() => {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+        resolve();
+      }, 4500);
+
+      proc.once('close', () => {
+        clearTimeout(killer);
+        resolve();
+      });
+
+      try {
+        proc.stdin?.write('q\n');
+        proc.stdin?.end();
+      } catch {
+        try {
+          proc.kill('SIGINT');
+        } catch {
+          // ignore
+        }
+      }
+    });
+  }
+
+  async pause(): Promise<boolean> {
+    if (!this.proc || this.paused) return false;
+    this.paused = true;
+    await this.stopCurrentSegment();
+    return true;
+  }
+
+  async resume(): Promise<boolean> {
+    if (!this.paused || !this.activeOptions) return false;
+    this.paused = false;
+    const res = await this.spawnSegment();
+    return res.ok;
+  }
+
+  async stop(destMp4Path: string): Promise<{ ok: boolean; outputPath?: string; error?: string }> {
+    await this.stopCurrentSegment();
+    const validSegs = this.segments.filter((s) => fs.existsSync(s) && fs.statSync(s).size > 256);
+    if (validSegs.length === 0) {
+      const err = this.stderrBuf.trim() || 'No video frames were captured';
+      this.cleanup();
+      return { ok: false, error: err };
+    }
+
+    fs.mkdirSync(path.dirname(destMp4Path), { recursive: true });
+    if (validSegs.length === 1) {
+      fs.copyFileSync(validSegs[0], destMp4Path);
+    } else {
+      const ffmpeg = resolveFfmpegPath();
+      const listPath = path.join(this.sessionDir, 'concat.txt');
+      const content = validSegs.map((s) => `file '${s.replace(/'/g, "'\\''")}'`).join('\n');
+      fs.writeFileSync(listPath, content, 'utf-8');
+      await execFileAsync(ffmpeg, [
+        '-y',
+        '-hide_banner',
+        '-loglevel', 'error',
+        '-f', 'concat',
+        '-safe', '0',
+        '-i', listPath,
+        '-c', 'copy',
+        '-movflags', '+faststart',
+        destMp4Path,
+      ]);
+    }
+
+    this.cleanup();
+    return { ok: true, outputPath: destMp4Path };
+  }
+
+  cleanup() {
+    if (this.proc && this.proc.exitCode === null) {
+      try {
+        this.proc.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }
+    this.proc = null;
+    this.paused = false;
+    this.segments = [];
+    if (this.sessionDir && fs.existsSync(this.sessionDir)) {
+      fs.rmSync(this.sessionDir, { recursive: true, force: true });
+    }
+    this.sessionDir = '';
+  }
+}

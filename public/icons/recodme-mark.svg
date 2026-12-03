@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="48" y1="28" x2="464" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#241E46" />
+      <stop offset="48%" stop-color="#131222" />
+      <stop offset="100%" stop-color="#0B0B11" />
+    </linearGradient>
+    <radialGradient id="violetGlow" cx="256" cy="240" r="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B6EFF" stop-opacity="0.42" />
+      <stop offset="62%" stop-color="#6D4AFF" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#6D4AFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="lensRing" x1="120" y1="116" x2="392" y2="396" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="45%" stop-color="#8B6EFF" />
+      <stop offset="100%" stop-color="#6D4AFF" />
+    </linearGradient>
+    <linearGradient id="prismPlay" x1="212" y1="196" x2="316" y2="316" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F3FF" />
+      <stop offset="55%" stop-color="#C4B5FD" />
+      <stop offset="100%" stop-color="#8B6EFF" />
+    </linearGradient>
+    <linearGradient id="rimStroke" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.45" />
+      <stop offset="50%" stop-color="#8B6EFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.08" />
+    </linearGradient>
+  </defs>
+
+  <!-- Flagship Obsidian-Indigo Squircle -->
+  <rect x="20" y="20" width="472" height="472" rx="118" fill="url(#bgGrad)" />
+  <rect x="23" y="23" width="466" height="466" rx="115" stroke="url(#rimStroke)" stroke-width="6" />
+
+  <!-- Ambient luminous violet glow -->
+  <circle cx="256" cy="246" r="196" fill="url(#violetGlow)" />
+
+  <!-- Sculpted Cinema Camera Body Frame -->
+  <rect x="108" y="138" width="296" height="236" rx="64" fill="#0F0E1B" fill-opacity="0.88" stroke="url(#lensRing)" stroke-width="18" />
+
+  <!-- Precision Optical Lens Circle -->
+  <circle cx="256" cy="256" r="78" fill="#181530" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="8" />
+
+  <!-- Stylized Rounded Cinema Play / Record Prism Core -->
+  <path d="M236 218.5C236 210.8 244.4 206.1 251 210.1L301.5 240.6C307.9 244.5 307.9 253.8 301.5 257.7L251 288.2C244.4 292.2 236 287.5 236 279.8V218.5Z" transform="translate(-4 6)" fill="url(#prismPlay)" />
+
+  <!-- Specular Glass Crescent -->
+  <path d="M198 228C207 204 229 188 256 188" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="8" stroke-linecap="round" />
+
+  <!-- Live Crimson Signal Jewel -->
+  <circle cx="352" cy="186" r="15" fill="#EF4444" />
+  <circle cx="348" cy="182" r="4.5" fill="#FCA5A5" />
+</svg>

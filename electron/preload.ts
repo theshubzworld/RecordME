@@ -1,0 +1,327 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type {
+  AppSettings,
+  AudioSettings,
+  CaptionCue,
+  CaptureSource,
+  DisplayInfo,
+  GroqTranscribeRequest,
+  GroqTranscribeResult,
+  HotkeyStatus,
+  OcrResultPayload,
+  ProjectSummary,
+  RecodmeProject,
+  RecordingTelemetry,
+  RegionRect,
+  ScreenshotProject,
+  ScreenshotSummary,
+} from '../shared/types';
+
+const api = {
+  // Window & HUD
+  getWindowMode: (): string => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('window') || 'hud';
+  },
+  hudMoveBy: (dx: number, dy: number) => ipcRenderer.send('hud:move-by', dx, dy),
+  hudSetContentProtection: (enabled: boolean) => ipcRenderer.invoke('hud:set-content-protection', enabled),
+  hudClose: () => ipcRenderer.send('hud:close'),
+  hudMinimize: () => ipcRenderer.send('hud:minimize'),
+  openEditor: (projectFolderPath?: string) => ipcRenderer.invoke('window:open-editor', projectFolderPath),
+  showHud: () => ipcRenderer.invoke('window:show-hud'),
+  openRegionSelector: (displayId?: number) => ipcRenderer.invoke('window:open-region-selector', displayId),
+  setRegionRecordingBorder: (region: RegionRect | null) => ipcRenderer.send('region:set-recording-border', region),
+  openSourceSelector: (tab?: 'screen' | 'window') => ipcRenderer.invoke('window:open-source-selector', tab),
+  submitSourceSelection: (source: CaptureSource | null) => ipcRenderer.send('source:submit', source),
+  onSourceSelected: (cb: (source: CaptureSource | null) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, s: CaptureSource | null) => cb(s);
+    ipcRenderer.on('source:selected', fn);
+    return () => {
+      ipcRenderer.removeListener('source:selected', fn);
+    };
+  },
+  submitRegionSelection: (region: RegionRect | null) => ipcRenderer.send('region:submit', region),
+  onRegionSelected: (cb: (region: RegionRect | null) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, r: RegionRect | null) => cb(r);
+    ipcRenderer.on('region:selected', fn);
+    return () => {
+      ipcRenderer.removeListener('region:selected', fn);
+    };
+  },
+  toggleTeleprompter: () => ipcRenderer.invoke('window:toggle-teleprompter'),
+  runCountdown: (seconds: number) => ipcRenderer.invoke('window:run-countdown', seconds),
+  onCountdownTick: (cb: (n: number) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, n: number) => cb(n);
+    ipcRenderer.on('countdown:tick', fn);
+    return () => {
+      ipcRenderer.removeListener('countdown:tick', fn);
+    };
+  },
+  editorWindowAction: (action: 'minimize' | 'maximize' | 'close') =>
+    ipcRenderer.send('editor:window-action', action),
+  onStopRecordingRequest: (cb: () => void): (() => void) => {
+    const fn = () => cb();
+    ipcRenderer.on('recording:stop-from-tray', fn);
+    return () => {
+      ipcRenderer.removeListener('recording:stop-from-tray', fn);
+    };
+  },
+
+  // Sources & Displays
+  getDisplays: (): Promise<DisplayInfo[]> => ipcRenderer.invoke('capture:get-displays'),
+  getSources: (): Promise<CaptureSource[]> => ipcRenderer.invoke('capture:get-sources'),
+
+  // Telemetry & Recording Lifecycle
+  startTelemetry: (bounds: { x: number; y: number; width: number; height: number }) =>
+    ipcRenderer.invoke('telemetry:start', bounds),
+  pauseTelemetry: () => ipcRenderer.invoke('telemetry:pause'),
+  resumeTelemetry: () => ipcRenderer.invoke('telemetry:resume'),
+  stopTelemetry: (): Promise<RecordingTelemetry> => ipcRenderer.invoke('telemetry:stop'),
+  setRecordingBadge: (isRecording: boolean) => ipcRenderer.send('tray:set-recording', isRecording),
+
+  // Native Cursor-Free Windows Recorder (FFmpeg gdigrab -draw_mouse 0)
+  nativeRecStart: (opts: {
+    mode: 'screen' | 'region' | 'window';
+    offsetX?: number;
+    offsetY?: number;
+    width?: number;
+    height?: number;
+    windowTitle?: string;
+    fps?: number;
+  }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('native-rec:start', opts),
+  nativeRecPause: (): Promise<boolean> => ipcRenderer.invoke('native-rec:pause'),
+  nativeRecResume: (): Promise<boolean> => ipcRenderer.invoke('native-rec:resume'),
+  nativeRecStopToProject: (payload: {
+    name?: string;
+    systemAudioBuffer: ArrayBuffer | null;
+    micBuffer: ArrayBuffer | null;
+    webcamBuffer: ArrayBuffer | null;
+    durationMs: number;
+    width: number;
+    height: number;
+    telemetry: RecordingTelemetry;
+  }): Promise<RecodmeProject> => ipcRenderer.invoke('native-rec:stop-to-project', payload),
+
+  // Project Storage
+  createRecordingProject: (payload: {
+    name?: string;
+    screenBuffer: ArrayBuffer;
+    micBuffer: ArrayBuffer | null;
+    webcamBuffer: ArrayBuffer | null;
+    durationMs: number;
+    width: number;
+    height: number;
+    telemetry: RecordingTelemetry;
+    embeddedOsCursor?: boolean;
+  }): Promise<RecodmeProject> => ipcRenderer.invoke('project:create-from-recording', payload),
+  importVideoAsProject: (): Promise<RecodmeProject | null> => ipcRenderer.invoke('project:import-video'),
+  listProjects: (): Promise<ProjectSummary[]> => ipcRenderer.invoke('project:list'),
+  loadProject: (folderPath: string): Promise<RecodmeProject | null> =>
+    ipcRenderer.invoke('project:load', folderPath),
+  saveProject: (project: RecodmeProject): Promise<RecodmeProject> =>
+    ipcRenderer.invoke('project:save', project),
+  deleteProject: (folderPath: string): Promise<boolean> =>
+    ipcRenderer.invoke('project:delete', folderPath),
+  renameProject: (folderPath: string, newName: string): Promise<RecodmeProject | null> =>
+    ipcRenderer.invoke('project:rename', folderPath, newName),
+  duplicateProject: (folderPath: string): Promise<RecodmeProject | null> =>
+    ipcRenderer.invoke('project:duplicate', folderPath),
+  openProjectsRootFolder: (): Promise<boolean> => ipcRenderer.invoke('project:open-root-folder'),
+  saveSnapshotPng: (dataUrl: string, baseName: string): Promise<string> =>
+    ipcRenderer.invoke('export:save-snapshot-png', dataUrl, baseName),
+  getActiveProjectPath: (): Promise<string | null> => ipcRenderer.invoke('project:get-active-path'),
+  onProjectOpened: (cb: (folderPath: string) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, p: string) => cb(p);
+    ipcRenderer.on('project:opened', fn);
+    return () => {
+      ipcRenderer.removeListener('project:opened', fn);
+    };
+  },
+  getMediaUrl: (absolutePath: string): string =>
+    `recodme-media://local?path=${encodeURIComponent(absolutePath)}`,
+  pickAudioFile: (): Promise<{ path: string; name: string } | null> => ipcRenderer.invoke('dialog:pick-audio'),
+  pickWhisperBinary: (): Promise<string | null> => ipcRenderer.invoke('dialog:pick-whisper-exe'),
+  pickWhisperModel: (): Promise<string | null> => ipcRenderer.invoke('dialog:pick-whisper-model'),
+  runWhisperCaptions: (payload: {
+    audioPath: string;
+    whisperExePath: string;
+    modelPath: string;
+  }) => ipcRenderer.invoke('ai:run-whisper', payload),
+  runGroqWhisper: (payload: GroqTranscribeRequest): Promise<GroqTranscribeResult> =>
+    ipcRenderer.invoke('ai:run-groq-whisper', payload),
+  exportCaptionsSrt: (payload: { baseName: string; cues: CaptionCue[] }): Promise<string | null> =>
+    ipcRenderer.invoke('captions:export-srt', payload),
+
+  // Export & Clipboard
+  getExportsDir: (): Promise<string> => ipcRenderer.invoke('export:get-dir'),
+  startExportSession: (opts: {
+    width: number;
+    height: number;
+    fps: number;
+    format: 'mp4' | 'gif';
+    quality: 'standard' | 'high' | 'studio';
+    fileName: string;
+  }): Promise<{ sessionId: string; outputPath: string }> => ipcRenderer.invoke('export:start', opts),
+  writeExportFrame: (sessionId: string, rgba: Uint8Array): Promise<void> =>
+    ipcRenderer.invoke('export:write-frame', sessionId, rgba),
+  finishExportSession: (
+    sessionId: string,
+    audioCtx: {
+      screenPath?: string | null;
+      micPath?: string | null;
+      audioSettings: AudioSettings;
+      trimRegions: { startMs: number; endMs: number }[];
+    }
+  ): Promise<{ outputPath: string }> => ipcRenderer.invoke('export:finish', sessionId, audioCtx),
+  cancelExportSession: (sessionId: string) => ipcRenderer.invoke('export:cancel', sessionId),
+  copyFileToClipboard: (filePath: string): Promise<boolean> =>
+    ipcRenderer.invoke('export:copy-clipboard', filePath),
+  revealInExplorer: (filePath: string) => ipcRenderer.invoke('shell:reveal', filePath),
+
+  // Screenshot Capture & Paint Studio
+  captureAreaScreenshot: (displayId?: number): Promise<boolean> =>
+    ipcRenderer.invoke('screenshot:capture-area', displayId),
+  captureScreenScreenshot: (displayId?: number): Promise<boolean> =>
+    ipcRenderer.invoke('screenshot:capture-screen', displayId),
+  captureScreenshot: (opts: {
+    mode: 'screen' | 'region' | 'window';
+    displayId?: number;
+    region?: RegionRect;
+    sourceId?: string;
+    hideCursor?: boolean;
+  }): Promise<ScreenshotProject> => ipcRenderer.invoke('screenshot:capture', opts),
+  importImageAsScreenshot: (): Promise<ScreenshotProject | null> =>
+    ipcRenderer.invoke('screenshot:import-image'),
+  createScreenshotFromClipboard: (): Promise<ScreenshotProject | null> =>
+    ipcRenderer.invoke('screenshot:from-clipboard'),
+  listScreenshots: (): Promise<ScreenshotSummary[]> => ipcRenderer.invoke('screenshot:list'),
+  loadScreenshot: (folderPath: string): Promise<ScreenshotProject | null> =>
+    ipcRenderer.invoke('screenshot:load', folderPath),
+  saveScreenshot: (shot: ScreenshotProject): Promise<ScreenshotProject> =>
+    ipcRenderer.invoke('screenshot:save', shot),
+  deleteScreenshot: (folderPath: string): Promise<boolean> =>
+    ipcRenderer.invoke('screenshot:delete', folderPath),
+  renameScreenshot: (folderPath: string, newName: string): Promise<ScreenshotProject | null> =>
+    ipcRenderer.invoke('screenshot:rename', folderPath, newName),
+  duplicateScreenshot: (folderPath: string): Promise<ScreenshotProject | null> =>
+    ipcRenderer.invoke('screenshot:duplicate', folderPath),
+  openScreenshotsRootFolder: (): Promise<boolean> => ipcRenderer.invoke('screenshot:open-root-folder'),
+  getActiveScreenshotPath: (): Promise<string | null> => ipcRenderer.invoke('screenshot:get-active-path'),
+  onScreenshotOpened: (cb: (folderPath: string) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, p: string) => cb(p);
+    ipcRenderer.on('screenshot:opened', fn);
+    return () => {
+      ipcRenderer.removeListener('screenshot:opened', fn);
+    };
+  },
+  copyScreenshotDataUrl: (dataUrl: string): Promise<boolean> =>
+    ipcRenderer.invoke('screenshot:copy-dataurl', dataUrl),
+  exportScreenshotDataUrl: (payload: {
+    dataUrl: string;
+    baseName: string;
+    format: 'png' | 'jpg' | 'webp';
+    saveAs?: boolean;
+  }): Promise<{ outputPath: string } | null> => ipcRenderer.invoke('screenshot:export-dataurl', payload),
+
+  // ShareX-Instant Freeze-Frame Snip Overlay & Floating Corner Toast
+  onSnipStart: (
+    cb: (data: {
+      previewDataUrl: string;
+      physWidth: number;
+      physHeight: number;
+      scaleFactor: number;
+      mode?: 'copy' | 'paint' | 'ocr';
+    }) => void
+  ): (() => void) => {
+    const fn = (
+      _e: Electron.IpcRendererEvent,
+      d: {
+        previewDataUrl: string;
+        physWidth: number;
+        physHeight: number;
+        scaleFactor: number;
+        mode?: 'copy' | 'paint' | 'ocr';
+      }
+    ) => cb(d);
+    ipcRenderer.on('snip:start', fn);
+    return () => {
+      ipcRenderer.removeListener('snip:start', fn);
+    };
+  },
+  snipReady: () => ipcRenderer.send('snip:ready'),
+  snipCancel: () => ipcRenderer.send('snip:cancel'),
+  snipCommit: (payload: { nx: number; ny: number; nw: number; nh: number; openEditor?: boolean }) =>
+    ipcRenderer.send('snip:commit', payload),
+  onShotToastData: (
+    cb: (data: {
+      mode?: 'screenshot' | 'ocr';
+      folderPath?: string;
+      name: string;
+      width: number;
+      height: number;
+      thumbDataUrl: string;
+      ocrText?: string;
+      ocrMs?: number;
+    }) => void
+  ): (() => void) => {
+    const fn = (
+      _e: Electron.IpcRendererEvent,
+      d: {
+        mode?: 'screenshot' | 'ocr';
+        folderPath?: string;
+        name: string;
+        width: number;
+        height: number;
+        thumbDataUrl: string;
+        ocrText?: string;
+        ocrMs?: number;
+      }
+    ) => cb(d);
+    ipcRenderer.on('shot-toast:data', fn);
+    return () => {
+      ipcRenderer.removeListener('shot-toast:data', fn);
+    };
+  },
+  shotToastEdit: (folderPath: string) => ipcRenderer.send('shot-toast:edit', folderPath),
+  shotToastCopy: (folderPath: string) => ipcRenderer.send('shot-toast:copy', folderPath),
+  shotToastReveal: (folderPath: string) => ipcRenderer.send('shot-toast:reveal', folderPath),
+  shotToastDelete: (folderPath: string) => ipcRenderer.send('shot-toast:delete', folderPath),
+  shotToastClose: () => ipcRenderer.send('shot-toast:close'),
+
+  // Native Windows WinRT OCR (~70ms offline)
+  captureAreaOcr: (displayId?: number): Promise<boolean> => ipcRenderer.invoke('ocr:capture-area', displayId),
+  recognizeOcrDataUrl: (dataUrl: string): Promise<OcrResultPayload> =>
+    ipcRenderer.invoke('ocr:recognize-dataurl', dataUrl),
+  recognizeOcrShotFolder: (folderPath: string): Promise<OcrResultPayload> =>
+    ipcRenderer.invoke('ocr:recognize-shot-folder', folderPath),
+  writeClipboardText: (text: string) => ipcRenderer.send('clipboard:write-text', text),
+  onScreenshotLibraryUpdated: (cb: () => void): (() => void) => {
+    const fn = () => cb();
+    ipcRenderer.on('screenshot:library-updated', fn);
+    return () => {
+      ipcRenderer.removeListener('screenshot:library-updated', fn);
+    };
+  },
+
+  // App Settings & Customizable Global Hotkeys
+  getAppSettings: (): Promise<{ settings: AppSettings; hotkeyStatus: HotkeyStatus }> =>
+    ipcRenderer.invoke('settings:get'),
+  updateAppSettings: (
+    patch: Partial<AppSettings>
+  ): Promise<{ settings: AppSettings; hotkeyStatus: HotkeyStatus }> => ipcRenderer.invoke('settings:update', patch),
+  resetAppSettings: (): Promise<{ settings: AppSettings; hotkeyStatus: HotkeyStatus }> =>
+    ipcRenderer.invoke('settings:reset'),
+  pauseGlobalHotkeys: (): Promise<boolean> => ipcRenderer.invoke('settings:pause-hotkeys'),
+  resumeGlobalHotkeys: (): Promise<HotkeyStatus> => ipcRenderer.invoke('settings:resume-hotkeys'),
+  onOpenSettingsRequested: (cb: () => void): (() => void) => {
+    const fn = () => cb();
+    ipcRenderer.on('settings:open', fn);
+    return () => {
+      ipcRenderer.removeListener('settings:open', fn);
+    };
+  },
+};
+
+contextBridge.exposeInMainWorld('recodme', api);
+
+export type RecodmeBridge = typeof api;

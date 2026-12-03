@@ -1,0 +1,228 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+[data-theme='dark'] {
+  --rm-950: 11 11 15;       /* #0B0B0F Sidebar / Chrome */
+  --rm-900: 16 16 21;       /* #101015 Main Canvas */
+  --rm-850: 20 20 27;       /* #14141B Secondary */
+  --rm-800: 24 24 32;       /* #181820 Elevated Panel */
+  --rm-700: 34 34 44;       /* #22222C Recessed Track */
+  --rm-600: 45 45 58;       /* #2D2D3A Border Hover */
+
+  --rm-accent-300: 196 181 253;
+  --rm-accent-400: 167 139 250;
+  --rm-accent-500: 139 110 255; /* #8B6EFF Luminous Violet */
+  --rm-accent-600: 109 74 255;
+
+  --rm-text-primary: #f4f4f8;
+  --rm-text-secondary: #9494a6;
+  --rm-border: rgba(255, 255, 255, 0.08);
+  --rm-shadow-studio: 0 20px 50px -16px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --rm-shadow-accent: 0 0 22px -4px rgba(139, 110, 255, 0.48);
+  --rm-shadow-panel: 0 8px 24px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme='light'] {
+  --rm-950: 242 242 245;    /* #F2F2F5 macOS Alabaster Chrome */
+  --rm-900: 247 247 250;    /* #F7F7FA Main Canvas */
+  --rm-850: 238 238 244;    /* #EEEEF4 */
+  --rm-800: 255 255 255;    /* #FFFFFF Elevated White Card */
+  --rm-700: 232 232 239;    /* #E8E8EF Recessed Segmented Track */
+  --rm-600: 212 212 224;    /* #D4D4E0 */
+
+  --rm-accent-300: 109 74 255;
+  --rm-accent-400: 109 74 255;
+  --rm-accent-500: 109 74 255;  /* #6D4AFF Crisp Indigo-Violet */
+  --rm-accent-600: 91 55 235;
+
+  --rm-text-primary: #14141a;
+  --rm-text-secondary: #646473;
+  --rm-border: rgba(20, 20, 26, 0.1);
+  --rm-shadow-studio: 0 18px 42px -14px rgba(20, 20, 35, 0.18), 0 0 0 1px rgba(20, 20, 26, 0.08);
+  --rm-shadow-accent: 0 6px 18px -4px rgba(109, 74, 255, 0.35);
+  --rm-shadow-panel: 0 2px 10px -2px rgba(20, 20, 35, 0.07);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--rm-text-primary);
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Adaptive Owlio 2.0 Sliders */
+input[type='range'].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgb(var(--rm-700));
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: rgb(var(--rm-accent-500));
+  border: 2px solid rgb(var(--rm-800));
+  box-shadow: 0 0 0 1px rgb(var(--rm-accent-500) / 0.5), 0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type='range'].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+/* Precision scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 148, 166, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--rm-accent-500) / 0.55);
+}
+
+.studio-glass {
+  background: linear-gradient(180deg, rgba(24, 24, 32, 0.96) 0%, rgba(16, 16, 21, 0.97) 100%);
+  backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.studio-card {
+  background: rgb(var(--rm-800));
+  border: 1px solid var(--rm-border);
+}
+
+/* High-contrast Toggle Switch for both Dark and Light Mode */
+.studio-toggle {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #363646;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+}
+
+[data-theme='light'] .studio-toggle {
+  background: #c7c7d6;
+  border-color: rgba(20, 20, 26, 0.18);
+}
+
+.studio-toggle.is-on {
+  background: rgb(var(--rm-accent-500));
+  border-color: rgb(var(--rm-accent-500));
+}
+
+.studio-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+  transition: transform 0.15s ease;
+}
+
+.studio-toggle.is-on .studio-toggle-thumb {
+  transform: translateX(16px);
+}
+
+/* =========================================================================
+   macOS Alabaster Light Theme Semantic Overrides
+   Keeps colored accent buttons (violet/red) crisp white text while flipping
+   neutral dark-mode utility classes cleanly to high-contrast light ink.
+   ========================================================================= */
+[data-theme='light'] .studio-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(245, 245, 249, 0.97) 100%);
+  border: 1px solid rgba(20, 20, 26, 0.1);
+}
+
+[data-theme='light'] .text-slate-50,
+[data-theme='light'] .text-slate-100,
+[data-theme='light'] .text-slate-200 {
+  color: #14141a !important;
+}
+
+[data-theme='light'] .text-slate-300 {
+  color: #2e2e3a !important;
+}
+
+[data-theme='light'] .text-slate-400 {
+  color: #5c5c6e !important;
+}
+
+[data-theme='light'] .text-slate-500 {
+  color: #717184 !important;
+}
+
+/* Keep neutral text-white headings readable in light mode EXCEPT on solid colored buttons (not /15 translucent cards!) */
+[data-theme='light'] .text-white:not(.bg-ambercore-500):not(.bg-signal-red):not(.bg-red-500):not(.bg-emerald-500) {
+  color: #14141a !important;
+}
+
+[data-theme='light'] .hover\:text-white:hover:not(.bg-ambercore-500):not(.hover\:bg-ambercore-500):not(.bg-signal-red):not(.hover\:bg-red-500\/80):not(.bg-emerald-500) {
+  color: #14141a !important;
+}
+
+[data-theme='light'] [class*='border-white'] {
+  border-color: rgba(20, 20, 26, 0.1) !important;
+}
+
+[data-theme='light'] .bg-white\/10,
+[data-theme='light'] .hover\:bg-white\/5:hover {
+  background-color: rgba(20, 20, 26, 0.06) !important;
+}
+
+/* Readable soft track badges in Light Mode */
+[data-theme='light'] .text-amber-200 {
+  color: #92400e !important;
+}
+[data-theme='light'] .text-sky-200 {
+  color: #075985 !important;
+}
+[data-theme='light'] .text-emerald-200 {
+  color: #065f46 !important;
+}
+[data-theme='light'] .text-red-300,
+[data-theme='light'] .text-red-100 {
+  color: #b91c1c !important;
+}
+[data-theme='light'] .text-ambercore-200 {
+  color: #5b21b6 !important;
+}

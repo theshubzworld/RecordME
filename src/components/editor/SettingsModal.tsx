@@ -1,0 +1,368 @@
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, Keyboard, RotateCcw, Settings, X } from 'lucide-react';
+import type { AppSettings, HotkeyStatus, TrayClickAction } from '../../../shared/types';
+import { useEditorStore } from '../../store/editorStore';
+
+type HotkeyField = keyof AppSettings['hotkeys'];
+
+const HOTKEY_ROWS: { field: HotkeyField; label: string; hint: string }[] = [
+  {
+    field: 'areaScreenshot',
+    label: 'Area Screenshot (Quick Copy)',
+    hint: 'Freeze-frame drag & release → instant clipboard copy + corner preview',
+  },
+  {
+    field: 'fullScreenshot',
+    label: 'Full Screen Instant Screenshot',
+    hint: 'Captures active display immediately to clipboard + corner preview',
+  },
+  {
+    field: 'areaPaintScreenshot',
+    label: 'Area Screenshot → Paint Studio',
+    hint: 'Freeze-frame drag & release → jumps straight into Blur / Paint / Text',
+  },
+  {
+    field: 'areaOcr',
+    label: 'Extract Text (Area OCR)',
+    hint: 'Drag over any text on screen → native Windows OCR copies text in ~70ms',
+  },
+  {
+    field: 'toggleRecordHud',
+    label: 'Show / Hide Recording Bar',
+    hint: 'Summons floating recorder bar on demand (press again to hide or stop)',
+  },
+  {
+    field: 'openStudio',
+    label: 'Open Recodme Studio',
+    hint: 'Opens Studio Editor & Library anytime from the System Tray',
+  },
+];
+
+function prettyAcc(acc: string): string {
+  return (acc || 'Not set')
+    .replace(/CommandOrControl/gi, 'Ctrl')
+    .replace(/PrintScreen/gi, 'PrtSc')
+    .replace(/\+/g, ' + ');
+}
+
+function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null;
+  const mods: string[] = [];
+  if (e.ctrlKey || e.metaKey) mods.push('CommandOrControl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+
+  // Use physical e.code so Shift+2 yields '2' (NOT '@'!) and works with Electron globalShortcut
+  let key: string | null = null;
+  if (/^Digit([0-9])$/.test(e.code)) key = e.code.slice(5);
+  else if (/^Key([A-Z])$/.test(e.code)) key = e.code.slice(3);
+  else if (/^F([1-9]|1[0-2])$/.test(e.code)) key = e.code;
+  else if (e.code === 'PrintScreen' || e.key === 'PrintScreen') key = 'PrintScreen';
+  else if (e.code === 'Space') key = 'Space';
+  else if (e.code === 'Minus') key = '-';
+  else if (e.code === 'Equal') key = '=';
+  else if (e.code === 'BracketLeft') key = '[';
+  else if (e.code === 'BracketRight') key = ']';
+  else if (e.code === 'Backquote') key = '`';
+  else if (e.code.startsWith('Arrow')) key = e.code.replace('Arrow', '');
+  else if (e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key)) key = e.key.toUpperCase();
+
+  if (!key) return null;
+
+  // Require at least one modifier unless it's a Function key or PrintScreen
+  const isSpecialSingle = /^F([1-9]|1[0-2])$/.test(key) || key === 'PrintScreen';
+  if (mods.length === 0 && !isSpecialSingle) return null;
+
+  return [...mods, key].join('+');
+}
+
+export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [status, setStatus] = useState<HotkeyStatus | null>(null);
+  const [recordingField, setRecordingField] = useState<HotkeyField | null>(null);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  useEffect(() => {
+    if (!open) {
+      setRecordingField(null);
+      window.recodme?.resumeGlobalHotkeys?.().catch(() => {});
+      return;
+    }
+    window.recodme
+      .getAppSettings()
+      .then((res) => {
+        setSettings(res.settings);
+        setStatus(res.hotkeyStatus);
+      })
+      .catch(() => {});
+  }, [open]);
+
+  // Pause global shortcuts while recording a key combo so pressing an existing hotkey records instead of firing!
+  useEffect(() => {
+    if (!open) return;
+    if (recordingField) {
+      window.recodme?.pauseGlobalHotkeys?.().catch(() => {});
+    } else {
+      window.recodme?.resumeGlobalHotkeys?.().then(setStatus).catch(() => {});
+    }
+  }, [open, recordingField]);
+
+  // Close Settings modal cleanly on Escape (when not actively recording a shortcut)
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !recordingField) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, recordingField, onClose]);
+
+  if (!open || !settings) return null;
+
+  async function applyPatch(patch: Partial<AppSettings>, toastMsg?: string) {
+    const res = await window.recodme.updateAppSettings(patch);
+    setSettings(res.settings);
+    setStatus(res.hotkeyStatus);
+    if (toastMsg) showToast(toastMsg, 'success');
+  }
+
+  async function handleReset() {
+    const res = await window.recodme.resetAppSettings();
+    setSettings(res.settings);
+    setStatus(res.hotkeyStatus);
+    setRecordingField(null);
+    showToast('Hotkeys & Tray settings reset to defaults', 'info');
+  }
+
+  return (
+    <div
+      data-studio-modal
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl rounded-2xl studio-glass shadow-studio overflow-hidden flex flex-col max-h-[86vh]"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-ambercore-500/15 border border-ambercore-500/40 flex items-center justify-center">
+              <Settings className="w-4 h-4 text-ambercore-400" />
+            </div>
+            <div>
+              <h2 className="text-sm font-extrabold text-white">Global Hotkeys & Background Tray</h2>
+              <p className="text-[11px] text-slate-400">
+                Use Recodme silently from Windows Tray just like ShareX
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-5">
+          {/* Global Hotkeys Section */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Keyboard className="w-3.5 h-3.5 text-ambercore-400" />
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Global Windows Shortcuts
+                </h3>
+              </div>
+              <span className="text-[10px] text-slate-500">Click any shortcut pill to rebind</span>
+            </div>
+
+            <div className="space-y-1.5">
+              {HOTKEY_ROWS.map((row) => {
+                const isRec = recordingField === row.field;
+                const ok = status ? status[row.field] : true;
+                return (
+                  <div
+                    key={row.field}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl studio-card"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+                        {row.label}
+                        {ok ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <span title="Shortcut in use by another app">
+                            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">{row.hint}</div>
+                    </div>
+
+                    <button
+                      onClick={() => setRecordingField(isRec ? null : row.field)}
+                      onKeyDown={(e) => {
+                        if (!isRec) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (e.key === 'Escape') {
+                          setRecordingField(null);
+                          return;
+                        }
+                        const acc = keyEventToAccelerator(e);
+                        if (acc) {
+                          setRecordingField(null);
+                          applyPatch(
+                            { hotkeys: { ...settings.hotkeys, [row.field]: acc } },
+                            `Updated ${row.label} → ${prettyAcc(acc)}`
+                          );
+                        }
+                      }}
+                      className={`shrink-0 px-3 py-1.5 rounded-lg font-mono text-[11px] font-bold border transition ${
+                        isRec
+                          ? 'bg-ambercore-500 text-white border-ambercore-400 shadow-amberGlow animate-pulse'
+                          : 'bg-obsidian-950 border-white/15 text-ambercore-300 hover:border-ambercore-500/60'
+                      }`}
+                    >
+                      {isRec ? 'Press keys…' : prettyAcc(settings.hotkeys[row.field])}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ShareX PrintScreen Binding */}
+            <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl studio-card">
+              <div>
+                <div className="text-xs font-bold text-slate-100 flex items-center gap-2">
+                  Also Bind PrintScreen (ShareX Style)
+                  {settings.usePrintScreenKey && status && (
+                    <span
+                      className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                        status.printScreen
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-amber-500/15 text-amber-400'
+                      }`}
+                    >
+                      {status.printScreen ? 'PrtSc Active' : 'Held by Windows/ShareX'}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  PrtSc = Area • Ctrl+PrtSc = Full Screen • Shift+PrtSc = Area → Paint Studio
+                </div>
+              </div>
+              <button
+                onClick={() => applyPatch({ usePrintScreenKey: !settings.usePrintScreenKey })}
+                className={`studio-toggle shrink-0 ${settings.usePrintScreenKey ? 'is-on' : ''}`}
+              >
+                <span className="studio-toggle-thumb" />
+              </button>
+            </div>
+          </section>
+
+          {/* Background Daemon & System Tray Section */}
+          <section className="space-y-2.5 pt-3 border-t border-white/[0.08]">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Background & System Tray Behavior
+            </h3>
+
+            <div className="space-y-2 p-3 rounded-xl studio-card">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">Keep Recording Bar Hidden Until Summoned</div>
+                  <div className="text-[10px] text-slate-500">
+                    No floating HUD bar on startup — press {prettyAcc(settings.hotkeys.toggleRecordHud)} whenever you want to record
+                  </div>
+                </div>
+                <button
+                  onClick={() => applyPatch({ hideHudOnStartup: !settings.hideHudOnStartup })}
+                  className={`studio-toggle shrink-0 ${settings.hideHudOnStartup ? 'is-on' : ''}`}
+                >
+                  <span className="studio-toggle-thumb" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">Stay Active in System Tray on Close</div>
+                  <div className="text-[10px] text-slate-500">
+                    Clicking X hides Recodme silently so your screenshot hotkeys stay ready 24/7
+                  </div>
+                </div>
+                <button
+                  onClick={() => applyPatch({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })}
+                  className={`studio-toggle shrink-0 ${settings.minimizeToTrayOnClose ? 'is-on' : ''}`}
+                >
+                  <span className="studio-toggle-thumb" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                <div>
+                  <div className="text-xs font-semibold text-slate-200">Start Silently in Tray with Windows</div>
+                  <div className="text-[10px] text-slate-500">
+                    Automatically runs in the background when you log into Windows (packaged app)
+                  </div>
+                </div>
+                <button
+                  onClick={() => applyPatch({ launchAtLogin: !settings.launchAtLogin })}
+                  className={`studio-toggle shrink-0 ${settings.launchAtLogin ? 'is-on' : ''}`}
+                >
+                  <span className="studio-toggle-thumb" />
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.06] space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-300">System Tray Left-Click Action</div>
+                <div className="grid grid-cols-3 gap-1 bg-obsidian-950 p-1 rounded-lg">
+                  {(
+                    [
+                      ['area-screenshot', 'Area Screenshot'],
+                      ['toggle-hud', 'Recording Bar'],
+                      ['open-studio', 'Open Studio'],
+                    ] as [TrayClickAction, string][]
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      onClick={() => applyPatch({ trayClickAction: val })}
+                      className={`py-1.5 rounded-md text-[11px] font-bold transition ${
+                        settings.trayClickAction === val
+                          ? 'bg-ambercore-500 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 border-t border-white/[0.08] bg-obsidian-950/60 flex items-center justify-between">
+          <button
+            onClick={handleReset}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-slate-300 transition"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+          </button>
+          <button
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-xl bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-xs shadow-amberGlow transition"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

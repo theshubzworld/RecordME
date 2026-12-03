@@ -1,0 +1,11 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
