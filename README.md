@@ -157,7 +157,7 @@ npm run package:win
 ```
 
 Output is generated in `release/`:
-- `release/Recodme Setup 1.1.0.exe` — Windows NSIS installer (custom install directory, Desktop & Start Menu shortcuts)
+- `release/Recodme Setup 1.1.1.exe` — Windows NSIS installer (custom install directory, Desktop & Start Menu shortcuts)
 
 ---
 
