@@ -221,11 +221,20 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
                 onClick={async () => {
                   const picked = await window.recodme.pickFolder('Select Video Exports Folder', outputDir);
                   if (!picked) return;
+                  const clean = picked.replace(/[\\/]+$/, '');
+                  const parts = clean.split(/[\\/]/).filter(Boolean);
+                  const last = (parts[parts.length - 1] || '').toLowerCase();
+                  const resolved =
+                    last === 'exports'
+                      ? clean
+                      : last === 'recodme' || last === 'recordme'
+                        ? `${clean}\\Exports`
+                        : `${clean}\\Recodme\\Exports`;
                   const res = await window.recodme.getAppSettings();
                   await window.recodme.updateAppSettings({
-                    storage: { ...(res.settings.storage || {}), exportsDir: picked },
+                    storage: { ...(res.settings.storage || {}), exportsDir: resolved },
                   });
-                  setOutputDir(picked);
+                  setOutputDir(resolved);
                 }}
                 className="text-ambercore-400 hover:text-ambercore-300 font-bold disabled:opacity-50"
               >

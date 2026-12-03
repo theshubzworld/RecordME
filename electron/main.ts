@@ -1671,6 +1671,14 @@ function registerIpc() {
       projectsDir: appSettings.storage?.projectsDir,
       exportsDir: appSettings.storage?.exportsDir,
     });
+    // Ensure chosen custom folders exist on disk immediately so Open Folder always works
+    try {
+      getScreenshotsRoot();
+      getExportsRoot();
+      getProjectsRoot();
+    } catch {
+      // ignore invalid/unmounted drive errors
+    }
   };
   syncStorageOverrides();
 
