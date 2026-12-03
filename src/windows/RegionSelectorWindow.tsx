@@ -66,10 +66,32 @@ export const RegionSelectorWindow: React.FC = () => {
   const autoRecord = params.get('autoRecord') === '1';
   const frozenMode = params.get('frozen') === '1';
 
+  const [viewport, setViewport] = useState(() => ({
+    w: window.innerWidth,
+    h: window.innerHeight,
+  }));
   const [box, setBox] = useState<Box>(() => loadInitialBox());
   // Freeze-frame backdrop: the real screen captured at hotkey time, shown behind the dim + selection so the
   // area is always visible (YouTube / hardware-overlay video / fullscreen apps never show a blank white hole).
   const [backdrop, setBackdrop] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setViewport({ w, h });
+      setBox((prev) => {
+        const bw = Math.min(w, Math.max(MIN_SIZE, prev.width));
+        const bh = Math.min(h, Math.max(MIN_SIZE, prev.height));
+        const bx = Math.max(0, Math.min(w - bw, prev.x));
+        const by = Math.max(0, Math.min(h - bh, prev.y));
+        if (bx === prev.x && by === prev.y && bw === prev.width && bh === prev.height) return prev;
+        return { x: bx, y: by, width: bw, height: bh };
+      });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (!frozenMode) return;
@@ -219,8 +241,8 @@ export const RegionSelectorWindow: React.FC = () => {
     });
   }
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = viewport.w;
+  const vh = viewport.h;
   const rightEdge = Math.min(vw, box.x + box.width);
   const bottomEdge = Math.min(vh, box.y + box.height);
   const canConfirm = box.width >= MIN_SIZE && box.height >= MIN_SIZE;
@@ -238,16 +260,14 @@ export const RegionSelectorWindow: React.FC = () => {
       onPointerUp={handlePointerUp}
       className="fixed inset-0 bg-transparent cursor-crosshair select-none overflow-hidden"
     >
-      {/* Frozen real-screen backdrop (fully opaque, always visible) */}
+      {/* Frozen real-screen backdrop (1:1 exact match to display bounds, always visible) */}
       {backdrop && (
-        <div
+        <img
           data-region-backdrop
-          style={{
-            backgroundImage: `url(${backdrop})`,
-            backgroundSize: '100% 100%',
-            backgroundRepeat: 'no-repeat',
-          }}
-          className="fixed inset-0 pointer-events-none"
+          src={backdrop}
+          alt=""
+          draggable={false}
+          className="fixed inset-0 w-full h-full object-fill pointer-events-none select-none"
         />
       )}
 

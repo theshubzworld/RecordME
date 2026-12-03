@@ -164,10 +164,10 @@ function createHudWindow(showOnReady = true) {
   }
 
   const primary = screen.getPrimaryDisplay();
-  const width = 830;
-  const height = 86;
+  const width = Math.min(1040, Math.max(760, primary.workArea.width - 24));
+  const height = 124;
   const x = Math.round(primary.workArea.x + (primary.workArea.width - width) / 2);
-  const y = Math.round(primary.workArea.y + primary.workArea.height - height - 20);
+  const y = Math.round(primary.workArea.y + primary.workArea.height - height - 12);
 
   hudWindow = new BrowserWindow({
     width,
@@ -628,22 +628,31 @@ function createRegionSelectorWindow(displayId?: number, autoRecord = false, back
     alwaysOnTop: true,
     skipTaskbar: true,
     fullscreenable: false,
+    hasShadow: false,
     backgroundColor: frozen ? '#000000' : '#00000000',
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: false,
     },
   });
   regionWindow = win;
 
+  // Critical on Windows: BrowserWindow constructor clamps opaque frameless windows to workArea (missing the taskbar!).
+  // Calling setBounds(target.bounds) immediately and on show forces exact 1:1 full-display bounds over the taskbar.
+  win.setBounds(target.bounds);
   win.setAlwaysOnTop(true, 'screen-saver');
   let shown = false;
   const showNow = () => {
     if (shown || win.isDestroyed()) return;
     shown = true;
+    win.setBounds(target.bounds);
     win.show();
+    win.setBounds(target.bounds);
     win.focus();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
   };
   regionWindowShowNow = showNow;
   win.once('ready-to-show', () => {

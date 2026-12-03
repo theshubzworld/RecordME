@@ -627,35 +627,45 @@ export const HudWindow: React.FC = () => {
   };
 
   return (
-    <div className="w-full h-full flex flex-col justify-center items-center px-2 select-none">
-      {/* Main Owlio-Inspired Obsidian & Solar Amber HUD Pill */}
-      <div className="studio-glass shadow-studio rounded-full px-3 py-2 flex items-center gap-2">
-        {/* Native CSS Drag Handle + Brand (Zero IPC lag / zero crash!) */}
+    <div className="w-full h-full flex flex-col justify-end items-center px-6 pb-5 pt-2 select-none">
+      {/* Floating Status Micro-Pill above the dock (never shifts or crops the dock) */}
+      {statusMsg && (
+        <div className="mb-2 px-3 py-0.5 rounded-full bg-obsidian-900/95 border border-ambercore-500/40 text-[11px] font-semibold text-ambercore-300 shadow-lg whitespace-nowrap">
+          {statusMsg}
+        </div>
+      )}
+
+      {/* Flagship Floating Studio Recording Dock */}
+      <div
+        data-hud-dock
+        className="studio-glass rounded-[22px] px-3 py-2 flex items-center gap-2.5 ring-1 ring-white/[0.14] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.68),0_4px_16px_-4px_rgba(0,0,0,0.35)] whitespace-nowrap shrink-0"
+      >
+        {/* Zone 1: Drag Grip + Brand Mark */}
         <div
-          title="Drag Recordme HUD"
-          className="app-drag flex items-center gap-1.5 pl-1 pr-2 cursor-grab active:cursor-grabbing border-r border-white/10"
+          title="Drag Recordme Bar"
+          className="app-drag flex items-center gap-1.5 pl-0.5 pr-2.5 cursor-grab active:cursor-grabbing border-r border-white/10 shrink-0"
         >
           <GripVertical className="w-3.5 h-3.5 text-slate-500" />
-          <BrandMark size={26} />
+          <BrandMark size={28} />
         </div>
 
-        {/* Capture Mode Switcher */}
+        {/* Zone 2: Capture Target Segmented Switcher */}
         {!isRecording && (
-          <div className="app-no-drag flex items-center bg-obsidian-950/70 p-1 rounded-full border border-white/5">
+          <div className="app-no-drag flex items-center gap-0.5 bg-obsidian-950/75 p-1 rounded-2xl border border-white/[0.08] shrink-0">
             <button
               onClick={() => {
                 setMode('screen');
                 window.recodme.openSourceSelector('screen');
               }}
               title={selectedSource?.type === 'screen' ? selectedSource.name : 'Choose Screen'}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition ${
                 mode === 'screen'
                   ? 'bg-ambercore-500 text-white shadow-amberGlow'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <Monitor className="w-3.5 h-3.5" />
-              <span className="max-w-[82px] truncate">
+              <Monitor className="w-3.5 h-3.5 shrink-0" />
+              <span className="max-w-[74px] truncate">
                 {mode === 'screen' && selectedSource?.type === 'screen' ? selectedSource.name : 'Screen'}
               </span>
             </button>
@@ -666,14 +676,14 @@ export const HudWindow: React.FC = () => {
                 window.recodme.openSourceSelector('window');
               }}
               title={selectedSource?.type === 'window' ? selectedSource.name : 'Choose Window'}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition ${
                 mode === 'window'
                   ? 'bg-ambercore-500 text-white shadow-amberGlow'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <AppWindow className="w-3.5 h-3.5" />
-              <span className="max-w-[92px] truncate">
+              <AppWindow className="w-3.5 h-3.5 shrink-0" />
+              <span className="max-w-[78px] truncate">
                 {mode === 'window' && selectedSource?.type === 'window' ? selectedSource.name : 'Window'}
               </span>
             </button>
@@ -683,32 +693,37 @@ export const HudWindow: React.FC = () => {
                 setMode('region');
                 window.recodme.openRegionSelector();
               }}
-              title="Select Custom Capture Area"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold transition ${
+              title="Select Custom Capture Area (or press Ctrl+Shift+A anywhere)"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition ${
                 mode === 'region'
                   ? 'bg-ambercore-500 text-white shadow-amberGlow'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <Crop className="w-3.5 h-3.5" />
-              <span>{selectedRegion ? `${selectedRegion.width}×${selectedRegion.height}` : 'Area'}</span>
+              <Crop className="w-3.5 h-3.5 shrink-0" />
+              <span className={selectedRegion ? 'font-mono text-[11px]' : ''}>
+                {selectedRegion ? `${selectedRegion.width}×${selectedRegion.height}` : 'Area'}
+              </span>
             </button>
           </div>
         )}
 
-        {/* Audio & Camera Toggles */}
-        <div className="app-no-drag flex items-center gap-1 px-1">
+        {/* Zone 3: Media, Countdown & Studio Controls Tray */}
+        <div className="app-no-drag flex items-center gap-1 bg-obsidian-950/55 p-1 rounded-2xl border border-white/[0.07] shrink-0">
           <button
             onClick={toggleLiveMicMute}
-            title={isRecording ? (micLiveMuted ? 'Unmute Mic (Live)' : 'Mute Mic (Live)') : micEnabled ? 'Mic On' : 'Mic Off'}
-            className={`p-2 rounded-full transition border ${
+            title={isRecording ? (micLiveMuted ? 'Unmute Mic (Live)' : 'Mute Mic (Live)') : micEnabled ? 'Microphone On' : 'Microphone Off'}
+            className={`relative p-2 rounded-xl transition border ${
               (isRecording ? !micLiveMuted && micEnabled : micEnabled)
-                ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-400'
-                : 'bg-obsidian-800/80 border-white/10 text-slate-400 hover:text-white'
+                ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-300 hover:bg-ambercore-500/25'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
             {(isRecording ? !micLiveMuted && micEnabled : micEnabled) ? (
-              <Mic className="w-4 h-4" />
+              <>
+                <Mic className="w-4 h-4" />
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              </>
             ) : (
               <MicOff className="w-4 h-4" />
             )}
@@ -719,31 +734,47 @@ export const HudWindow: React.FC = () => {
               <button
                 onClick={() => setSystemAudio((v) => !v)}
                 title={systemAudio ? 'System Audio On' : 'System Audio Off'}
-                className={`p-2 rounded-full transition border ${
+                className={`relative p-2 rounded-xl transition border ${
                   systemAudio
-                    ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-400'
-                    : 'bg-obsidian-800/80 border-white/10 text-slate-400 hover:text-white'
+                    ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-300 hover:bg-ambercore-500/25'
+                    : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                {systemAudio ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                {systemAudio ? (
+                  <>
+                    <Volume2 className="w-4 h-4" />
+                    <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  </>
+                ) : (
+                  <VolumeX className="w-4 h-4" />
+                )}
               </button>
 
               <button
                 onClick={() => setWebcamEnabled((v) => !v)}
                 title={webcamEnabled ? 'Webcam Overlay On' : 'Webcam Overlay Off'}
-                className={`p-2 rounded-full transition border ${
+                className={`relative p-2 rounded-xl transition border ${
                   webcamEnabled
-                    ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-400'
-                    : 'bg-obsidian-800/80 border-white/10 text-slate-400 hover:text-white'
+                    ? 'bg-ambercore-500/15 border-ambercore-500/40 text-ambercore-300 hover:bg-ambercore-500/25'
+                    : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                {webcamEnabled ? <Camera className="w-4 h-4" /> : <CameraOff className="w-4 h-4" />}
+                {webcamEnabled ? (
+                  <>
+                    <Camera className="w-4 h-4" />
+                    <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  </>
+                ) : (
+                  <CameraOff className="w-4 h-4" />
+                )}
               </button>
+
+              <div className="h-5 w-px bg-white/10 mx-0.5" />
 
               <button
                 onClick={() => setCountdownSec((c) => (c === 0 ? 3 : c === 3 ? 5 : 0))}
-                title={`Countdown: ${countdownSec}s`}
-                className="flex items-center gap-1 px-2 py-1.5 rounded-full bg-obsidian-800/80 border border-white/10 text-xs font-mono text-slate-300 hover:text-white"
+                title={`Countdown timer before recording: ${countdownSec}s (click to cycle)`}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-obsidian-800/75 hover:bg-obsidian-700 border border-white/[0.08] text-[11px] font-mono font-bold text-slate-200 transition"
               >
                 <Timer className="w-3.5 h-3.5 text-ambercore-400" />
                 {countdownSec}s
@@ -754,74 +785,78 @@ export const HudWindow: React.FC = () => {
           <button
             onClick={() => window.recodme.toggleTeleprompter()}
             title="Toggle Capture-Hidden Teleprompter"
-            className="p-2 rounded-full bg-obsidian-800/80 border border-white/10 text-slate-300 hover:text-ambercore-400 hover:border-ambercore-500/40 transition"
+            className="p-2 rounded-xl bg-transparent hover:bg-white/[0.07] border border-transparent hover:border-white/10 text-slate-300 hover:text-ambercore-300 transition"
           >
             <ScrollText className="w-4 h-4" />
           </button>
 
           <button
             onClick={toggleCaptureProtection}
-            title={hideFromCapture ? 'HUD Hidden from Recording' : 'HUD Visible in Recording'}
-            className={`p-2 rounded-full border transition ${
+            title={
               hideFromCapture
-                ? 'bg-obsidian-800/80 border-white/10 text-emerald-400'
-                : 'bg-obsidian-800/80 border-white/10 text-slate-400'
+                ? 'Bar Hidden from Recordings & Screenshots (click to make visible)'
+                : 'Bar Visible in Recordings & Screenshots (click to hide)'
+            }
+            className={`p-2 rounded-xl border transition ${
+              hideFromCapture
+                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-white/[0.06]'
             }`}
           >
             {hideFromCapture ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
 
-        {/* Record / Live Controls */}
-        <div className="app-no-drag flex items-center gap-2 pl-2 border-l border-white/10">
+        {/* Zone 4: Primary Record / Live Controls */}
+        <div className="app-no-drag flex items-center gap-1.5 pl-1 shrink-0">
           {!isRecording ? (
             <>
               <button
                 onClick={() => startRecording()}
-                className="flex items-center gap-2 px-4 py-2 rounded-full bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-xs tracking-wide shadow-amberGlow transition active:scale-95"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-signal-red hover:bg-red-500 text-white font-extrabold text-xs tracking-wide shadow-[0_8px_22px_-4px_rgba(239,68,68,0.55)] transition active:scale-95"
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-signal-red ring-2 ring-obsidian-950/30" />
-                REC
+                <span className="w-2.5 h-2.5 rounded-full bg-white ring-2 ring-white/30" />
+                Record
               </button>
               <button
                 onClick={takeScreenshot}
-                title="Take Screenshot & Open Paint Studio (Ctrl+Shift+2 Area / Ctrl+Shift+3 Full Screen)"
-                className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-obsidian-800/90 hover:bg-obsidian-700 border border-white/15 text-slate-100 hover:text-ambercore-300 font-bold text-xs transition active:scale-95"
+                title="Take Screenshot (PrtSc / Ctrl+Shift+2 Area, Ctrl+Shift+3 Full Screen)"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-obsidian-800/90 hover:bg-obsidian-700 border border-white/15 text-slate-100 hover:text-ambercore-300 font-bold text-xs transition active:scale-95"
               >
                 <ImageIcon className="w-3.5 h-3.5 text-ambercore-400" />
-                Snap
+                Snip
               </button>
               <button
                 onClick={() => window.recodme.openEditor()}
-                title="Open Studio Editor & Projects"
-                className="p-2 rounded-full bg-obsidian-800/80 border border-white/10 text-slate-300 hover:text-ambercore-400 transition"
+                title="Open Recordme Studio & Library (Ctrl+Shift+E)"
+                className="p-2 rounded-xl bg-obsidian-800/80 hover:bg-obsidian-700 border border-white/10 text-slate-300 hover:text-ambercore-300 transition"
               >
                 <FolderOpen className="w-4 h-4" />
               </button>
               <button
                 onClick={() => window.recodme.hudClose()}
-                title="Close HUD"
-                className="p-1.5 rounded-full text-slate-500 hover:text-white transition"
+                title="Hide Recording Bar to Tray (Ctrl+Shift+R to show again)"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/[0.07] transition"
               >
                 <X className="w-4 h-4" />
               </button>
             </>
           ) : (
             <>
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-signal-red/15 border border-signal-red/40">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-signal-red/15 border border-signal-red/40">
                 <span className={`w-2 h-2 rounded-full bg-signal-red ${isPaused ? '' : 'animate-pulse'}`} />
-                <span className="font-mono text-xs font-bold text-white">{fmtTime(elapsedMs)}</span>
+                <span className="font-mono text-xs font-extrabold text-white">{fmtTime(elapsedMs)}</span>
               </div>
               <button
                 onClick={togglePause}
-                title={isPaused ? 'Resume' : 'Pause'}
-                className="p-2 rounded-full bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-ambercore-400 transition"
+                title={isPaused ? 'Resume Recording' : 'Pause Recording'}
+                className="p-2 rounded-xl bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-ambercore-400 transition"
               >
                 {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
               </button>
               <button
                 onClick={stopRecording}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-signal-red hover:bg-red-500 text-white font-bold text-xs transition active:scale-95"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-signal-red hover:bg-red-500 text-white font-extrabold text-xs shadow-[0_8px_22px_-4px_rgba(239,68,68,0.5)] transition active:scale-95"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
                 Stop
@@ -830,12 +865,6 @@ export const HudWindow: React.FC = () => {
           )}
         </div>
       </div>
-
-      {statusMsg && (
-        <div className="mt-1 px-3 py-0.5 rounded-full bg-obsidian-900/95 border border-ambercore-500/35 text-[11px] text-ambercore-300 shadow">
-          {statusMsg}
-        </div>
-      )}
     </div>
   );
 };
