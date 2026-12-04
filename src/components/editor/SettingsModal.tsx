@@ -595,6 +595,32 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                     ? updateResult.error || 'Could not reach GitHub Releases'
                     : 'Checks github.com/theshubzworld/RecordME/releases for newer Windows installers'}
                 </div>
+                <div className="text-[10px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>Built by <strong className="text-slate-200">Shubz World</strong></span>
+                  <button
+                    type="button"
+                    onClick={() => window.recodme.openReleaseUrl('https://github.com/theshubzworld')}
+                    className="text-ambercore-400 hover:underline font-mono"
+                  >
+                    @theshubzworld
+                  </button>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={() => window.recodme.openReleaseUrl('https://instagram.com/theinstadna')}
+                    className="text-slate-300 hover:text-white hover:underline font-mono"
+                  >
+                    IG @theinstadna
+                  </button>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    type="button"
+                    onClick={() => window.recodme.openReleaseUrl('https://instagram.com/shubzailabs')}
+                    className="text-slate-300 hover:text-white hover:underline font-mono"
+                  >
+                    IG @shubzailabs
+                  </button>
+                </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 {updateResult?.ok && updateResult.hasUpdate && (

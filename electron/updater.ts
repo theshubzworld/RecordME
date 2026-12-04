@@ -31,7 +31,15 @@ export function isAllowedExternalReleaseUrl(url: string): boolean {
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
     if (host === 'github.com') {
-      return parsed.pathname.toLowerCase().startsWith(`/${REPO_OWNER.toLowerCase()}/${REPO_NAME.toLowerCase()}`);
+      const p = parsed.pathname.toLowerCase();
+      return p === `/${REPO_OWNER.toLowerCase()}` || p.startsWith(`/${REPO_OWNER.toLowerCase()}/`);
+    }
+    if (host === 'theshubzworld.github.io') {
+      return parsed.pathname.toLowerCase().startsWith(`/${REPO_NAME.toLowerCase()}`);
+    }
+    if (host === 'instagram.com' || host === 'www.instagram.com') {
+      const p = parsed.pathname.toLowerCase().replace(/\/+$/, '');
+      return p === '/theinstadna' || p === '/shubzailabs';
     }
     if (host === 'objects.githubusercontent.com' || host === 'release-assets.githubusercontent.com') {
       return true;
