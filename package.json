@@ -10,6 +10,10 @@
     "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --outfile=dist-electron/main.cjs --external:electron --external:uiohook-napi --external:ffmpeg-static --external:ffprobe-static && esbuild electron/preload.ts --bundle --platform=node --format=cjs --outfile=dist-electron/preload.cjs --external:electron",
     "build:icons": "node scripts/generate-icons.mjs",
     "build": "tsc --noEmit && vite build && npm run build:electron",
+    "test": "node tests/run-all.mjs",
+    "test:unit": "node tests/run-all.mjs --unit-only",
+    "test:secrets": "node tests/secret-scan.mjs",
+    "release:check": "npm run build && npm test && npm run test:secrets",
     "start": "npm run build && electron .",
     "start:tray": "npm run build && electron . --tray",
     "package:win": "npm run build && electron-builder --win"
