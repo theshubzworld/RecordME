@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" fill="none">
+  <g transform="translate(0 2)">
+    <g transform="rotate(-13 8 24)">
+      <rect x="7" y="11" width="50" height="11.5" rx="3.8" fill="#FFFDF8" stroke="#1C1B22" stroke-width="2.6" />
+      <path d="M17.5 12H24.5L19.5 22H12.5L17.5 12Z" fill="#E5483F" />
+      <path d="M31.5 12H38.5L33.5 22H26.5L31.5 12Z" fill="#1C1B22" />
+      <path d="M45.5 12H52.5L47.5 22H40.5L45.5 12Z" fill="#E5483F" />
+    </g>
+    <rect x="6" y="24" width="52" height="33" rx="10" fill="#FFFDF8" stroke="#1C1B22" stroke-width="2.6" />
+    <path d="M7.3 32V29.5C7.3 27.2 9.1 25.3 11.5 25.3H52.5C54.9 25.3 56.7 27.2 56.7 29.5V32H7.3Z" fill="#1C1B22" />
+    <circle cx="13" cy="28.6" r="1.9" fill="#F59E0B" />
+    <circle cx="23.5" cy="44.5" r="8" fill="#E5483F" stroke="#1C1B22" stroke-width="2.2" />
+    <circle cx="21" cy="42" r="2.2" fill="#FFFFFF" fill-opacity="0.72" />
+    <rect x="36.5" y="39" width="14.5" height="4" rx="2" fill="#1C1B22" />
+    <rect x="36.5" y="46" width="10.5" height="4" rx="2" fill="#F59E0B" />
+  </g>
+  <text x="74" y="42" fill="#F4F4F8" font-family="'Plus Jakarta Sans', 'Inter', sans-serif" font-size="28" font-weight="800" letter-spacing="-0.8">Record<tspan fill="#E5483F">me</tspan></text>
+</svg>

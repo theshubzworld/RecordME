@@ -9,7 +9,8 @@
 
 <br>
 
-<a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-e5483f?style=for-the-badge" alt="Download for Windows"></a>
+<a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-e5483f?style=for-the-badge" alt="Download for Windows"></a>&nbsp;
+<a href="https://theshubzworld.github.io/RecordME/"><img src="https://img.shields.io/badge/%F0%9F%8C%90%20Website-theshubzworld.github.io%2FRecordME-1c1b22?style=for-the-badge" alt="Recordme Website"></a>
 
 <br>
 

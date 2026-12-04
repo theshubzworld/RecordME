@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Recordme — Free Windows Screen Recorder, Paint Studio & Offline OCR</title>
+    <meta
+      name="description"
+      content="Record. Snap. Annotate. Extract text. A free, open-source Windows 10/11 capture & motion studio that lives in your system tray — zero account, zero subscription, 100% local."
+    />
+    <link rel="icon" type="image/svg+xml" href="./assets/mark.svg" />
+    <link rel="icon" type="image/png" href="./assets/icon-256.png" />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://theshubzworld.github.io/RecordME/" />
+    <meta property="og:title" content="Recordme — Windows Screen Recorder, Paint Studio & Offline OCR" />
+    <meta
+      property="og:description"
+      content="Smart auto-zoom screen recording, 5 ms freeze-frame screenshots with auto window snap, 13-tool Paint Studio, and 65 ms offline Windows OCR. Free & Apache 2.0."
+    />
+    <meta property="og:image" content="https://theshubzworld.github.io/RecordME/assets/og-banner.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Recordme — Windows Capture & Motion Studio" />
+    <meta name="twitter:image" content="https://theshubzworld.github.io/RecordME/assets/og-banner.png" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="clapper-ribbon" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="#top" class="brand" aria-label="Recordme Home">
+          <img src="./assets/mark.svg" alt="" class="brand-mark" width="36" height="36" />
+          <span>Record<span class="brand-accent">me</span></span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#backdrops">Backdrops</a>
+          <a href="#shortcuts">Shortcuts</a>
+          <a href="#compare">Compare</a>
+          <a href="#releases">Releases</a>
+        </nav>
+
+        <div class="nav-actions">
+          <button id="theme-toggle" class="icon-btn" type="button" title="Toggle Light / Dark theme"></button>
+          <a
+            href="https://github.com/theshubzworld/RecordME"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-secondary btn-sm"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+            <span class="btn-text-hide">GitHub</span>
+          </a>
+          <a
+            data-download-exe
+            href="https://github.com/theshubzworld/RecordME/releases/latest"
+            class="btn btn-primary btn-sm"
+          >
+            Download <span class="btn-text-hide" data-latest-version>v1.3.1</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="rec-dot" aria-hidden="true"></span>
+              System-Tray Capture &amp; Motion Studio · Windows 10 / 11
+            </div>
+            <h1>
+              Record. Snap.<br />
+              Annotate. <span class="accent">Extract text.</span>
+            </h1>
+            <p class="hero-sub">
+              A free, open-source Windows capture studio that stays quiet in your system tray until you hit a hotkey —
+              smart auto-zoom recordings, 5 ms freeze-frame screenshots, 13-tool Paint Studio, and 65 ms offline OCR.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                data-download-exe
+                href="https://github.com/theshubzworld/RecordME/releases/latest"
+                class="btn btn-primary btn-lg"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download for Windows
+              </a>
+              <a
+                href="https://github.com/theshubzworld/RecordME"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary btn-lg"
+              >
+                View Source
+              </a>
+            </div>
+
+            <div class="release-meta">
+              <span class="meta-pill">Release: <strong data-latest-version>v1.3.1</strong></span>
+              <span class="meta-pill">Installer: <strong id="latest-size">188.4 MB</strong></span>
+              <span class="meta-pill">License: <strong>Apache 2.0</strong></span>
+              <span class="meta-pill">Account: <strong>None required</strong></span>
+            </div>
+
+            <p class="smartscreen-note">
+              Unsigned open-source installer: if Windows SmartScreen prompts on first run, click
+              <strong>More info → Run anyway</strong>, or build locally via <code>npm run package:win</code>.
+            </p>
+          </div>
+
+          <!-- Interactive Studio Monitor -->
+          <div class="monitor-wrap">
+            <div class="studio-monitor" aria-label="Interactive Recordme Studio Preview">
+              <div class="monitor-chrome">
+                <div class="traffic-lights" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="monitor-title" id="monitor-title">Recordme_Snip · DWM Auto-Snap</div>
+              </div>
+
+              <div class="monitor-stage" id="monitor-stage">
+                <div class="stage-frame" id="stage-frame">
+                  <span class="stage-badge-top" id="stage-badge-top">Window Snapped · 1280 × 720 px</span>
+                  <span class="stage-handle tl" aria-hidden="true"></span>
+                  <span class="stage-handle tr" aria-hidden="true"></span>
+                  <span class="stage-handle bl" aria-hidden="true"></span>
+                  <span class="stage-handle br" aria-hidden="true"></span>
+
+                  <div class="stage-row-top">
+                    <span class="stage-pill-dark" id="stage-pill-dark">● Instant Freeze-Frame</span>
+                    <span class="stage-pill-amber" id="stage-pill-amber">4× #HEX Loupe</span>
+                  </div>
+
+                  <div class="stage-body">
+                    <div class="stage-headline" id="stage-headline">Hover any app window. Click once to snap.</div>
+                    <div class="stage-desc" id="stage-desc">
+                      Win32 DWM bounds highlight open windows in 0 ms with zero shadow halo — PNG lands on your
+                      clipboard in under 5 ms.
+                    </div>
+                    <div class="stage-bars" aria-hidden="true">
+                      <div class="stage-bar" style="width: 78%; background: #1c1b22;"></div>
+                      <div class="stage-bar" style="width: 92%; background: #e8e1d1;"></div>
+                      <div class="stage-bar" style="width: 60%; background: #fde68a;"></div>
+                    </div>
+                  </div>
+
+                  <div class="stage-row-bottom">
+                    <span id="stage-footer-left">13 Paint Tools · Flat PNGs</span>
+                    <span class="stage-pill-green" id="stage-pill-green">Copied &lt; 5 ms ✓</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="monitor-dock">
+                <div class="dock-tabs" role="tablist" aria-label="Capture Modes">
+                  <button type="button" class="dock-tab active" data-mode="snip"><kbd>PrtSc</kbd> Snip</button>
+                  <button type="button" class="dock-tab" data-mode="area"><kbd>^⇧A</kbd> Area</button>
+                  <button type="button" class="dock-tab" data-mode="ocr"><kbd>^⇧T</kbd> OCR</button>
+                  <button type="button" class="dock-tab" data-mode="studio"><kbd>^⇧E</kbd> Studio</button>
+                </div>
+                <div class="dock-status" id="dock-status">PrtSc · Ready</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- METRICS -->
+      <section class="metrics-strip" aria-label="Performance highlights">
+        <div class="container metrics-grid">
+          <div class="metric-card">
+            <div class="metric-val">&lt; 5 <span class="accent">ms</span></div>
+            <div class="metric-label">Freeze-frame snip to clipboard</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">~65 <span class="accent">ms</span></div>
+            <div class="metric-label">Offline Windows WinRT OCR</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">0 <span class="accent">ms</span></div>
+            <div class="metric-label">Warm DWM window-bounds snap</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">13 <span class="accent">tools</span></div>
+            <div class="metric-label">Non-destructive Paint Studio</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">$0 <span class="accent">/mo</span></div>
+            <div class="metric-label">Free, local &amp; Apache 2.0</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURES -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Everything In One Tray App</div>
+            <h2>Built for speed on Windows — zero clutter, studio finish.</h2>
+            <p>
+              Replace three separate utilities (snipping tool, OCR utility, and screen recorder) with one cohesive,
+              keyboard-first desktop app.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+                </span>
+                <span class="feature-tag">PrtSc</span>
+              </div>
+              <h3>Freeze-Frame Snip &amp; Auto Window Snap</h3>
+              <p>The screen freezes instantly so dropdown menus never vanish, and hovering snaps to exact Win32 DWM app bounds.</p>
+              <ul class="feature-bullets">
+                <li>1-click window capture with zero drop-shadow halo</li>
+                <li>4× pixel loupe with live <code>#HEX</code> swatch &amp; coordinates</li>
+                <li>Flat <code>.png</code> files with hidden non-destructive sidecars</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+                </span>
+                <span class="feature-tag">Ctrl+Shift+A / V</span>
+              </div>
+              <h3>Zero-Drift CFR Screen Recording</h3>
+              <p>Cursor-free FFmpeg <code>gdigrab</code> capture with constant frame rate locking and aligned WASAPI system audio + mic.</p>
+              <ul class="feature-bullets">
+                <li>1:1 freeze-frame Area Resizer works over YouTube &amp; video</li>
+                <li><code>W</code> / <code>Alt</code>+hover Window Snap + aspect presets</li>
+                <li>Silent instant full-screen mode or 4-zone Floating Bar</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>
+                </span>
+                <span class="feature-tag">Motion Editor</span>
+              </div>
+              <h3>Smart Auto-Zoom &amp; Spring Cursors</h3>
+              <p>Click &amp; dwell telemetry automatically builds buttery camera zooms with velocity motion blur and 6 vector cursors.</p>
+              <ul class="feature-bullets">
+                <li>Multi-track split, trim, speed ramps, blur &amp; keystroke HUD</li>
+                <li>Flicker-free hardware master-clock preview even under GPU load</li>
+                <li>Batch export MP4 or 2-pass GIF in 16:9, 9:16 &amp; 1:1</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+                </span>
+                <span class="feature-tag">13 Tools</span>
+              </div>
+              <h3>Paint Studio &amp; Redaction</h3>
+              <p>Annotate fresh snips or any pasted clipboard image (<code>Ctrl+V</code>) with crisp callouts, numbered badges, and privacy blur.</p>
+              <ul class="feature-bullets">
+                <li>Pen, Highlighter, Arrow, Shapes, Text &amp; auto Step Badges</li>
+                <li>Blur, Pixelate &amp; Blackout redaction + Spotlight dim</li>
+                <li>Corner toast for instant Edit, OCR, Copy, or Reveal</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+                </span>
+                <span class="feature-tag">Offline WinRT</span>
+              </div>
+              <h3>65 ms Offline OCR &amp; AI Captions</h3>
+              <p>Extract text from locked PDFs, error dialogs, or video frames locally — plus optional BYOK Groq Whisper word-synced lyrics.</p>
+              <ul class="feature-bullets">
+                <li>Resident Windows <code>OcrEngine</code> worker — zero upload</li>
+                <li>Silence removal, mic noise reduction &amp; voice normalize</li>
+                <li>Background music with automatic sidechain voice ducking</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-icon-row">
+                <span class="feature-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+                </span>
+                <span class="feature-tag">Studio Home</span>
+              </div>
+              <h3>Visual Previews, Quick Peek &amp; Updater</h3>
+              <p>See every recent screenshot and recording at a glance, hover to play videos silently in place, and update right from GitHub.</p>
+              <ul class="feature-bullets">
+                <li>Recent Captures gallery with All / Videos / Shots filters</li>
+                <li>Eye lightbox for full-res inspection &amp; 1-click Copy PNG</li>
+                <li>Built-in GitHub release checker + Obsidian &amp; Alabaster themes</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE BACKDROPS -->
+      <section class="section" id="backdrops">
+        <div class="container">
+          <div class="backdrop-showcase">
+            <div>
+              <div class="section-kicker">Beautify &amp; Device Frames</div>
+              <h2 style="margin: 0 0 10px; font-size: clamp(1.55rem, 2.6vw, 2.1rem); font-weight: 800; letter-spacing: -0.03em;">
+                Turn raw captures into launch-ready visuals.
+              </h2>
+              <p style="margin: 0; color: var(--ink-muted); font-size: 0.96rem;">
+                Wrap any screenshot or screen recording in 15 curated studio gradients, rounded corners, realistic
+                drop shadows, and macOS / Browser / Phone device frames. Click a palette to preview:
+              </p>
+              <div class="swatch-grid" id="swatch-grid"></div>
+            </div>
+
+            <div class="backdrop-canvas" id="backdrop-canvas">
+              <div class="backdrop-card">
+                <div class="backdrop-card-bar">
+                  <div class="traffic-lights" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <span id="backdrop-active-name">Sequoia Sunset · Vibrant Mesh</span>
+                </div>
+                <div class="backdrop-card-body">
+                  <div class="backdrop-code">
+                    <div><span class="c-red">const</span> capture = <span class="c-amber">recordme</span>.snap({</div>
+                    <div>&nbsp;&nbsp;windowSnap: <span class="c-green">'dwm-exact'</span>,</div>
+                    <div>&nbsp;&nbsp;frameRate: <span class="c-amber">60</span>, <span style="color:#7e8296">// CFR locked</span></div>
+                    <div>&nbsp;&nbsp;autoZoom: <span class="c-green">true</span>,</div>
+                    <div>&nbsp;&nbsp;cloudAccount: <span class="c-red">false</span></div>
+                    <div>});</div>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; font-family:var(--font-mono); font-size:0.72rem; color:#9da2b7;">
+                    <span>macOS Dark Frame · 20 px Radius</span>
+                    <span style="color:#56d39c; font-weight:700;">Export 16:9 · 9:16 · 1:1</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SHORTCUTS -->
+      <section class="section" id="shortcuts">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Keyboard-First Workflow</div>
+            <h2>One keypress from anywhere on Windows.</h2>
+            <p>Every global hotkey works from any app and can be rebound in Settings. Press <code>?</code> inside Studio anytime.</p>
+          </div>
+
+          <div class="shortcut-panel">
+            <div class="shortcut-tabs" role="tablist">
+              <button type="button" class="shortcut-tab active" data-tab="global">Global Tray Hotkeys</button>
+              <button type="button" class="shortcut-tab" data-tab="paint">Paint Studio</button>
+              <button type="button" class="shortcut-tab" data-tab="editor">Video Editor</button>
+            </div>
+            <div class="shortcut-list" id="shortcut-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARISON -->
+      <section class="section" id="compare">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-kicker">Recordme At A Glance</div>
+            <h2>Screen Studio polish meets ShareX speed — natively on Windows.</h2>
+          </div>
+
+          <div class="table-card">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th class="col-recordme">Recordme</th>
+                  <th>Screen Studio</th>
+                  <th>ShareX</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Price</td>
+                  <td class="col-recordme">Free, Open Source (Apache 2.0)</td>
+                  <td>Paid license</td>
+                  <td>Free, Open Source</td>
+                </tr>
+                <tr>
+                  <td>Platform</td>
+                  <td class="col-recordme">Windows 10 / 11</td>
+                  <td>macOS only</td>
+                  <td>Windows</td>
+                </tr>
+                <tr>
+                  <td>Instant snip, corner toast &amp; Paint Studio</td>
+                  <td class="col-recordme"><span class="check-yes">✓</span> 13 tools + Window Snap</td>
+                  <td><span class="check-no">✕</span></td>
+                  <td><span class="check-yes">✓</span></td>
+                </tr>
+                <tr>
+                  <td>Offline native Windows OCR</td>
+                  <td class="col-recordme"><span class="check-yes">✓</span> ~65 ms local WinRT</td>
+                  <td><span class="check-no">✕</span></td>
+                  <td><span class="check-yes">✓</span> via Windows OCR</td>
+                </tr>
+                <tr>
+                  <td>Auto-zoom, spring cursors &amp; motion editor</td>
+                  <td class="col-recordme"><span class="check-yes">✓</span> Multi-track &amp; batch export</td>
+                  <td><span class="check-yes">✓</span></td>
+                  <td><span class="check-no">✕</span></td>
+                </tr>
+                <tr>
+                  <td>Word-synced captions &amp; lyrics</td>
+                  <td class="col-recordme"><span class="check-yes">✓</span> BYOK Groq Whisper</td>
+                  <td><span class="check-yes">✓</span> Captions</td>
+                  <td><span class="check-no">✕</span></td>
+                </tr>
+                <tr>
+                  <td>Account or telemetry required</td>
+                  <td class="col-recordme"><strong>None</strong></td>
+                  <td>License key</td>
+                  <td>None</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RELEASES & PRIVACY -->
+      <section class="section" id="releases">
+        <div class="container trust-grid">
+          <div class="trust-card">
+            <div>
+              <div class="section-kicker">Latest Release · <span id="latest-date">Live from GitHub</span></div>
+              <h3>Recordme Studio <span data-latest-version>v1.3.1</span></h3>
+            </div>
+            <ul class="release-notes-list" id="latest-notes-list">
+              <li><strong>Zero-drift CFR capture:</strong> FFmpeg <code>gdigrab</code> 256M buffer + constant frame rate + 2s keyframes.</li>
+              <li><strong>Exact A/V alignment:</strong> Pre-acquired audio &amp; frame-1 epoch sync with <code>-itsoffset</code> + <code>aresample</code>.</li>
+              <li><strong>Flicker-free preview:</strong> Hardware video master-clock playback &amp; VRAM-safe canvas guards.</li>
+              <li><strong>Auto Window Snap &amp; Updater:</strong> Instant Win32 DWM bounds + in-app GitHub update check.</li>
+            </ul>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+              <a
+                data-download-exe
+                href="https://github.com/theshubzworld/RecordME/releases/latest"
+                class="btn btn-primary btn-sm"
+              >
+                Download Setup (<span data-latest-version>v1.3.1</span>)
+              </a>
+              <a
+                href="https://github.com/theshubzworld/RecordME/blob/main/CHANGELOG.md"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary btn-sm"
+              >
+                Full Changelog
+              </a>
+              <span style="font-family:var(--font-mono); font-size:0.78rem; color:var(--ink-soft); margin-left:auto;">
+                Downloads: <strong id="total-downloads" style="color:var(--ink);">—</strong>
+              </span>
+            </div>
+          </div>
+
+          <div class="trust-card">
+            <div>
+              <div class="section-kicker">Privacy &amp; Open Source</div>
+              <h3>100% local by design. Build it yourself anytime.</h3>
+            </div>
+            <p style="margin:0; font-size:0.92rem; color:var(--ink-muted);">
+              Recordings, screenshots, OCR, and projects never leave your PC. The only optional network calls are
+              checking GitHub Releases for updates and transcribing captions if you supply your own Groq API key.
+            </p>
+            <pre class="code-block"><code>git clone https://github.com/theshubzworld/RecordME.git
+cd RecordME
+npm install
+npm run release:check   # build + 8 regression suites
+npm run package:win     # builds Recordme Setup .exe</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- BOTTOM CTA -->
+      <section class="section" style="padding-top: 24px;">
+        <div class="container">
+          <div class="cta-banner">
+            <div>
+              <h2>Ready to upgrade your Windows capture flow?</h2>
+              <p>Install Recordme in 15 seconds. Close the window to keep it silently ready in your system tray.</p>
+            </div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              <a
+                data-download-exe
+                href="https://github.com/theshubzworld/RecordME/releases/latest"
+                class="btn btn-primary btn-lg"
+              >
+                Download <span data-latest-version>v1.3.1</span> (.exe)
+              </a>
+              <a
+                href="https://github.com/theshubzworld/RecordME/releases"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary btn-lg"
+                style="background:#1f1f2a; color:#fffdf8; border-color:rgba(255,255,255,0.22);"
+              >
+                All Releases
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <img src="./assets/mark.svg" alt="" width="24" height="24" />
+          <span><strong>Recordme Studio</strong> · Apache 2.0 · Windows 10 / 11</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/theshubzworld/RecordME" target="_blank" rel="noopener">Repository</a>
+          <a href="https://github.com/theshubzworld/RecordME/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/theshubzworld/RecordME/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a href="https://github.com/theshubzworld/RecordME/issues" target="_blank" rel="noopener">Report Issue</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
