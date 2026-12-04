@@ -4,6 +4,7 @@ import type {
   AudioSettings,
   CaptionCue,
   CaptureSource,
+  DetectedWindowRect,
   DisplayInfo,
   GroqTranscribeRequest,
   GroqTranscribeResult,
@@ -15,6 +16,7 @@ import type {
   RegionRect,
   ScreenshotProject,
   ScreenshotSummary,
+  UpdateCheckResult,
 } from '../shared/types';
 
 const api = {
@@ -52,6 +54,7 @@ const api = {
   },
   submitRegionSelection: (region: RegionRect | null) => ipcRenderer.send('region:submit', region),
   getRegionBackdrop: (): Promise<string | null> => ipcRenderer.invoke('region:get-backdrop'),
+  getRegionDetectedWindows: (): Promise<DetectedWindowRect[]> => ipcRenderer.invoke('region:get-windows'),
   regionReady: () => ipcRenderer.send('region:ready'),
   onRegionSelected: (cb: (region: RegionRect | null) => void): (() => void) => {
     const fn = (_e: Electron.IpcRendererEvent, r: RegionRect | null) => cb(r);
@@ -245,6 +248,7 @@ const api = {
       physHeight: number;
       scaleFactor: number;
       mode?: 'copy' | 'paint' | 'ocr';
+      windows?: DetectedWindowRect[];
     }) => void
   ): (() => void) => {
     const fn = (
@@ -255,6 +259,7 @@ const api = {
         physHeight: number;
         scaleFactor: number;
         mode?: 'copy' | 'paint' | 'ocr';
+        windows?: DetectedWindowRect[];
       }
     ) => cb(d);
     ipcRenderer.on('snip:start', fn);
@@ -339,6 +344,18 @@ const api = {
     ipcRenderer.on('settings:open', fn);
     return () => {
       ipcRenderer.removeListener('settings:open', fn);
+    };
+  },
+
+  // App Version & In-App GitHub Release Update Checker
+  getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
+  checkForUpdates: (force?: boolean): Promise<UpdateCheckResult> => ipcRenderer.invoke('app:check-updates', force),
+  openReleaseUrl: (url: string): Promise<boolean> => ipcRenderer.invoke('app:open-release-url', url),
+  onUpdateAvailable: (cb: (info: UpdateCheckResult) => void): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, info: UpdateCheckResult) => cb(info);
+    ipcRenderer.on('app:update-available', fn);
+    return () => {
+      ipcRenderer.removeListener('app:update-available', fn);
     };
   },
 };

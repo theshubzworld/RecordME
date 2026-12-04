@@ -69,7 +69,16 @@ import {
   saveAppSettings,
 } from './settings';
 import { WindowsNativeOcrEngine } from './ocr';
-import type { AppSettings, HotkeyStatus, RecodmeProject, RegionRect, ScreenshotProject } from '../shared/types';
+import { WindowsBoundsDetector } from './windowBounds';
+import { checkForGitHubUpdate, isAllowedExternalReleaseUrl } from './updater';
+import type {
+  AppSettings,
+  DetectedWindowRect,
+  HotkeyStatus,
+  RecodmeProject,
+  RegionRect,
+  ScreenshotProject,
+} from '../shared/types';
 
 const execFileAsync = promisify(execFile);
 
@@ -98,6 +107,7 @@ let hudWindow: BrowserWindow | null = null;
 let editorWindow: BrowserWindow | null = null;
 let regionWindow: BrowserWindow | null = null;
 let regionBackdropDataUrl: string | null = null;
+let regionDetectedWindows: DetectedWindowRect[] = [];
 let regionWindowShowNow: (() => void) | null = null;
 let regionBorderWindow: BrowserWindow | null = null;
 let sourceSelectorWindow: BrowserWindow | null = null;
@@ -130,6 +140,7 @@ let hudContentProtection = true;
 const telemetry = new TelemetryRecorder();
 const nativeRecorder = new NativeWindowsRecorder();
 const ocrEngine = new WindowsNativeOcrEngine();
+const windowBoundsDetector = new WindowsBoundsDetector();
 
 function getIconPath(fileName = 'recodme.ico'): string {
   const devPath = path.join(__dirname, '../public/icons', fileName);
@@ -553,8 +564,16 @@ async function triggerAreaScreenshot(
     if (hideEditor) {
       await hideRecodmeForCleanShot(true);
     }
-    // 1. Freeze the display into RAM BEFORE showing the crosshair (menus/tooltips stay frozen!)
-    const frozen = await captureFrozenDisplay(displayId);
+    // 1. Freeze the display into RAM + enumerate visible Win32 window bounds in parallel (zero extra latency!)
+    const displays = screen.getAllDisplays();
+    const hintDisp =
+      (displayId !== undefined ? displays.find((d) => d.id === displayId) : undefined) ||
+      screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ||
+      screen.getPrimaryDisplay();
+    const [frozen, detectedWindows] = await Promise.all([
+      captureFrozenDisplay(displayId),
+      windowBoundsDetector.getVisibleWindowsForDisplay(hintDisp),
+    ]);
     activeFrozenCapture = frozen;
 
     // 2. Reuse pre-warmed Snip Overlay window (<30ms!)
@@ -571,6 +590,7 @@ async function triggerAreaScreenshot(
       physHeight: frozen.physHeight,
       scaleFactor: frozen.display.scaleFactor || 1,
       mode,
+      windows: detectedWindows,
     });
   } catch (err) {
     console.error('[Recodme] ShareX-style area capture failed:', err);
@@ -670,6 +690,7 @@ function createRegionSelectorWindow(displayId?: number, autoRecord = false, back
     if (regionWindow === win) {
       regionWindow = null;
       regionBackdropDataUrl = null;
+      regionDetectedWindows = [];
       regionWindowShowNow = null;
       regionSelectorPurpose = 'recording';
     }
@@ -681,15 +702,26 @@ async function openRegionSelectorWindow(displayId?: number, autoRecord = false) 
   if (regionOpening) return;
   regionOpening = true;
   try {
+    const displays = screen.getAllDisplays();
+    const hintDisp =
+      (displayId !== undefined ? displays.find((d) => d.id === displayId) : undefined) ||
+      screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) ||
+      screen.getPrimaryDisplay();
+
     let backdrop: string | null = null;
     let targetId = displayId;
-    try {
-      const frozen = await captureFrozenDisplay(displayId);
-      backdrop = frozen.previewDataUrl;
-      targetId = frozen.display.id;
-    } catch (err) {
-      console.error('[Recordme] Region backdrop capture failed, using transparent overlay:', err);
+    const [frozenRes, detectedWins] = await Promise.all([
+      captureFrozenDisplay(displayId).catch((err) => {
+        console.error('[Recordme] Region backdrop capture failed, using transparent overlay:', err);
+        return null;
+      }),
+      windowBoundsDetector.getVisibleWindowsForDisplay(hintDisp),
+    ]);
+    if (frozenRes) {
+      backdrop = frozenRes.previewDataUrl;
+      targetId = frozenRes.display.id;
     }
+    regionDetectedWindows = detectedWins;
     createRegionSelectorWindow(targetId, autoRecord, backdrop);
   } finally {
     regionOpening = false;
@@ -1112,6 +1144,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('region:get-backdrop', () => regionBackdropDataUrl);
+  ipcMain.handle('region:get-windows', () => regionDetectedWindows);
   ipcMain.on('region:ready', () => regionWindowShowNow?.());
 
   ipcMain.handle('window:open-source-selector', (_e, tab: 'screen' | 'window' = 'screen') => {
@@ -1870,6 +1903,17 @@ function registerIpc() {
   ipcMain.handle('settings:resume-hotkeys', () => {
     return applyGlobalHotkeys();
   });
+
+  // App Version & In-App GitHub Releases Update Checker
+  ipcMain.handle('app:get-version', () => app.getVersion());
+  ipcMain.handle('app:check-updates', (_e, force?: boolean) => checkForGitHubUpdate(Boolean(force)));
+  ipcMain.handle('app:open-release-url', async (_e, url: string) => {
+    if (typeof url === 'string' && isAllowedExternalReleaseUrl(url)) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
 }
 
 // Single-instance lock: launching Recodme while it's already resident in Tray brings up the Studio cleanly
@@ -1896,12 +1940,23 @@ if (!gotSingleLock) {
       createHudWindow();
     }
 
-    // Pre-warm hidden ShareX-style Snip Overlay + native Windows WinRT OCR worker so captures & OCR run in <100ms!
+    // Pre-warm hidden ShareX-style Snip Overlay + native Windows WinRT OCR & Win32 Window Bounds workers!
     prewarmSnipWindow();
     ocrEngine.warmup();
+    windowBoundsDetector.warmup();
     applyGlobalHotkeys();
+
+    // Silent background GitHub release check (notifies Studio header gently if a newer version is live)
+    setTimeout(() => {
+      void checkForGitHubUpdate(false).then((res) => {
+        if (res.ok && res.hasUpdate && editorWindow && !editorWindow.isDestroyed()) {
+          editorWindow.webContents.send('app:update-available', res);
+        }
+      });
+    }, 5000);
+
     console.log(
-      '[Recodme] Tray-Resident Studio, ShareX-Instant Screenshot & Native OCR Engine ready.',
+      '[Recordme] Tray-Resident Studio, ShareX-Instant Screenshot, Window-Snap & Native OCR ready.',
       JSON.stringify(hotkeyStatus)
     );
   });
@@ -1914,6 +1969,7 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   ocrEngine.dispose();
+  windowBoundsDetector.dispose();
 });
 
 app.on('window-all-closed', () => {

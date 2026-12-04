@@ -499,3 +499,25 @@ export interface OcrResultPayload {
   elapsedMs: number;
   error?: string;
 }
+
+export interface DetectedWindowRect {
+  title: string;
+  x: number;      // display-relative logical px
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface UpdateCheckResult {
+  ok: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  releaseName: string;
+  notes: string;
+  publishedAt: string | null;
+  checkedAt: string;
+  error?: string;
+}

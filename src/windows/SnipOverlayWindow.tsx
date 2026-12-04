@@ -1,12 +1,24 @@
 import React, { useEffect, useRef } from 'react';
+import type { DetectedWindowRect } from '../../shared/types';
 
 interface SnipSession {
   img: HTMLImageElement;
   physWidth: number;
   physHeight: number;
   mode: 'copy' | 'paint' | 'ocr';
+  windows: DetectedWindowRect[];
   // Offscreen copy for O(1) pixel RGB lookup inside the 4x magnifier loupe
   samplerCtx: CanvasRenderingContext2D | null;
+}
+
+function hitTestWindow(mx: number, my: number, windows: DetectedWindowRect[]): DetectedWindowRect | null {
+  if (mx < 0 || my < 0 || windows.length === 0) return null;
+  for (const w of windows) {
+    if (mx >= w.x && mx <= w.x + w.width && my >= w.y && my <= w.y + w.height) {
+      return w;
+    }
+  }
+  return null;
 }
 
 function rgbToHex(r: number, g: number, b: number): string {
@@ -140,9 +152,72 @@ export const SnipOverlayWindow: React.FC = () => {
       ctx.textBaseline = 'middle';
       ctx.fillText(dimLabel, pillX + 9, pillY + pillH / 2 + 0.5);
     } else {
-      // Gentle dim over frozen screen before drag begins
-      ctx.fillStyle = 'rgba(7, 8, 14, 0.22)';
-      ctx.fillRect(0, 0, vw, vh);
+      const hoveredWin = hitTestWindow(mx, my, sess.windows);
+      if (hoveredWin) {
+        // Auto-detected Window Snap: dim strictly OUTSIDE the hovered window so it pops cleanly!
+        ctx.fillStyle = 'rgba(7, 8, 14, 0.36)';
+        ctx.beginPath();
+        ctx.rect(0, 0, vw, vh);
+        ctx.rect(hoveredWin.x, hoveredWin.y, hoveredWin.width, hoveredWin.height);
+        ctx.fill('evenodd');
+
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(
+          hoveredWin.x + 1,
+          hoveredWin.y + 1,
+          Math.max(1, hoveredWin.width - 2),
+          Math.max(1, hoveredWin.height - 2)
+        );
+
+        // Crisp white corner brackets on hovered window
+        const tick = Math.min(16, Math.max(8, Math.min(hoveredWin.width, hoveredWin.height) * 0.12));
+        const rx = hoveredWin.x;
+        const ry = hoveredWin.y;
+        const rw = hoveredWin.width;
+        const rh = hoveredWin.height;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry + tick);
+        ctx.lineTo(rx, ry);
+        ctx.lineTo(rx + tick, ry);
+        ctx.moveTo(rx + rw - tick, ry);
+        ctx.lineTo(rx + rw, ry);
+        ctx.lineTo(rx + rw, ry + tick);
+        ctx.moveTo(rx, ry + rh - tick);
+        ctx.lineTo(rx, ry + rh);
+        ctx.lineTo(rx + tick, ry + rh);
+        ctx.moveTo(rx + rw - tick, ry + rh);
+        ctx.lineTo(rx + rw, ry + rh);
+        ctx.lineTo(rx + rw, ry + rh - tick);
+        ctx.stroke();
+
+        // Compact floating window badge (Title + size + Click to snap)
+        const shortTitle =
+          hoveredWin.title.length > 34 ? `${hoveredWin.title.slice(0, 33)}…` : hoveredWin.title;
+        const pxW = Math.round((hoveredWin.width / Math.max(1, vw)) * sess.physWidth);
+        const pxH = Math.round((hoveredWin.height / Math.max(1, vh)) * sess.physHeight);
+        const winLabel = `${shortTitle}  •  ${pxW}×${pxH}  •  Click to snap`;
+        ctx.font = '700 11px "Plus Jakarta Sans", system-ui, sans-serif';
+        const ww = ctx.measureText(winLabel).width + 20;
+        const wh = 24;
+        const wx = Math.max(10, Math.min(vw - ww - 10, rx + 10));
+        const wy = ry > 56 ? ry - wh - 8 : ry + 10;
+        drawRoundedRect(ctx, wx, wy, ww, wh, 8);
+        ctx.fillStyle = 'rgba(11, 11, 15, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = accentRgba;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(winLabel, wx + 10, wy + wh / 2 + 0.5);
+      } else {
+        // Gentle dim over frozen screen before drag begins
+        ctx.fillStyle = 'rgba(7, 8, 14, 0.22)';
+        ctx.fillRect(0, 0, vw, vh);
+      }
 
       // Full-screen ShareX precision crosshair lines
       if (mx >= 0 && my >= 0) {
@@ -170,10 +245,10 @@ export const SnipOverlayWindow: React.FC = () => {
       // Ultra-minimal top-center hint pill (never gets in the way)
       const hint =
         sess.mode === 'ocr'
-          ? 'OCR Text Extractor  •  Drag around text & release to copy  •  Esc / Right-click to cancel'
+          ? 'OCR Extractor  •  Click window or drag around text  •  Esc / Right-click to cancel'
           : sess.mode === 'paint'
-            ? 'Drag to capture & open in Paint Studio  •  Esc / Right-click to cancel'
-            : 'Drag to capture  •  Release to copy  •  Shift+Release to paint  •  Esc / Right-click to cancel';
+            ? 'Click window or drag custom area → Paint Studio  •  Esc / Right-click to cancel'
+            : 'Click any window to snap  •  Or drag custom area  •  Shift+Release to paint  •  Esc to cancel';
       ctx.font = '600 11px "Plus Jakarta Sans", system-ui, sans-serif';
       const hw = ctx.measureText(hint).width + 28;
       const hx = (vw - hw) / 2;
@@ -290,7 +365,7 @@ export const SnipOverlayWindow: React.FC = () => {
   };
 
   useEffect(() => {
-    const unsub = window.recodme.onSnipStart(({ previewDataUrl, physWidth, physHeight, mode }) => {
+    const unsub = window.recodme.onSnipStart(({ previewDataUrl, physWidth, physHeight, mode, windows }) => {
       dragRef.current = { active: false, sx: 0, sy: 0, cx: 0, cy: 0 };
       const img = new Image();
       img.onload = () => {
@@ -301,7 +376,14 @@ export const SnipOverlayWindow: React.FC = () => {
         const samplerCtx = sampler.getContext('2d', { willReadFrequently: true });
         samplerCtx?.drawImage(img, 0, 0, physWidth, physHeight);
 
-        sessionRef.current = { img, physWidth, physHeight, mode: mode || 'copy', samplerCtx };
+        sessionRef.current = {
+          img,
+          physWidth,
+          physHeight,
+          mode: mode || 'copy',
+          windows: Array.isArray(windows) ? windows : [],
+          samplerCtx,
+        };
         redraw();
         // Tell Electron main process the frozen frame is painted -> show window with ZERO blank flash!
         window.recodme.snipReady();
@@ -359,14 +441,29 @@ export const SnipOverlayWindow: React.FC = () => {
 
     const rw = Math.abs(cx - sx);
     const rh = Math.abs(cy - sy);
-    if (rw < 6 || rh < 6) {
-      // Accidental tiny click: just reset instead of capturing a 2px sliver
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+
+    if (rw < 6 && rh < 6) {
+      // Single click on a highlighted app window → 1-click instant window snap!
+      const clickedWin = sessionRef.current ? hitTestWindow(sx, sy, sessionRef.current.windows) : null;
+      if (clickedWin && clickedWin.width >= 32 && clickedWin.height >= 32) {
+        const nx = Math.max(0, Math.min(1, clickedWin.x / vw));
+        const ny = Math.max(0, Math.min(1, clickedWin.y / vh));
+        const nw = Math.max(0.01, Math.min(1 - nx, clickedWin.width / vw));
+        const nh = Math.max(0.01, Math.min(1 - ny, clickedWin.height / vh));
+        window.recodme.snipCommit({ nx, ny, nw, nh, openEditor: e.shiftKey });
+        return;
+      }
       redraw();
       return;
     }
 
-    const vw = Math.max(1, window.innerWidth);
-    const vh = Math.max(1, window.innerHeight);
+    if (rw < 6 || rh < 6) {
+      redraw();
+      return;
+    }
+
     const nx = Math.max(0, Math.min(1, Math.min(sx, cx) / vw));
     const ny = Math.max(0, Math.min(1, Math.min(sy, cy) / vh));
     const nw = Math.max(0.005, Math.min(1 - nx, rw / vw));

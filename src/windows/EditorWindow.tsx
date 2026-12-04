@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpCircle,
   Camera,
   Check,
   ClipboardPaste,
@@ -44,7 +45,7 @@ import { useEditorStore } from '../store/editorStore';
 import { useScreenshotStore } from '../store/screenshotStore';
 import { useThemeStore, type ThemeMode } from '../store/themeStore';
 import { analyzeAudioForSilences } from '../engine/AudioAI';
-import type { ProjectSummary, ScreenshotSummary } from '../../shared/types';
+import type { ProjectSummary, ScreenshotSummary, UpdateCheckResult } from '../../shared/types';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
@@ -90,6 +91,8 @@ export const EditorWindow: React.FC = () => {
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [quickPreviewItem, setQuickPreviewItem] = useState<PreviewableItem | null>(null);
   const [homeGalleryTab, setHomeGalleryTab] = useState<LibraryFilter>('all');
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   useEffect(() => {
     bootstrap();
@@ -118,11 +121,17 @@ export const EditorWindow: React.FC = () => {
     const unsubSettings = window.recodme.onOpenSettingsRequested(() => {
       setShowSettings(true);
     });
+    const unsubUpdate = window.recodme.onUpdateAvailable?.((info) => {
+      if (info?.ok && info.hasUpdate) {
+        setUpdateInfo(info);
+      }
+    });
     return () => {
       unsubProj();
       unsubShot();
       unsubLib();
       unsubSettings();
+      unsubUpdate?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -592,6 +601,17 @@ export const EditorWindow: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {updateInfo?.hasUpdate && (
+            <button
+              onClick={() => setShowUpdateModal(true)}
+              title={`Recordme v${updateInfo.latestVersion} is available on GitHub Releases`}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-[11px] font-extrabold text-emerald-300 transition"
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
+              v{updateInfo.latestVersion}
+            </button>
+          )}
 
           <button
             onClick={() => setShowSettings(true)}
@@ -1256,6 +1276,64 @@ export const EditorWindow: React.FC = () => {
           }
         }}
       />
+
+      {/* Non-Intrusive GitHub Release Update Modal */}
+      {showUpdateModal && updateInfo && (
+        <div
+          data-studio-modal
+          onClick={() => setShowUpdateModal(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl studio-glass shadow-studio overflow-hidden flex flex-col"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
+                  <ArrowUpCircle className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-extrabold text-white">
+                    {updateInfo.releaseName || `Recordme v${updateInfo.latestVersion}`}
+                  </h2>
+                  <p className="text-[11px] font-mono text-slate-400">
+                    v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowUpdateModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 max-h-[45vh] overflow-y-auto">
+              <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-300">
+                {updateInfo.notes || 'A newer Windows release of Recordme is ready on GitHub Releases.'}
+              </pre>
+            </div>
+            <div className="px-5 py-3 border-t border-white/[0.08] bg-obsidian-950/60 flex items-center justify-between gap-2">
+              <button
+                onClick={() => window.recodme.openReleaseUrl(updateInfo.releaseUrl)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-slate-300 hover:text-white transition"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> View on GitHub
+              </button>
+              <button
+                onClick={() => {
+                  window.recodme.openReleaseUrl(updateInfo.downloadUrl || updateInfo.releaseUrl);
+                  setShowUpdateModal(false);
+                }}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-xs transition"
+              >
+                <Download className="w-3.5 h-3.5" /> Download Installer (.exe)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

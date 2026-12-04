@@ -1,7 +1,7 @@
 {
   "name": "recordme",
   "productName": "Recordme",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "description": "Recordme",
   "main": "dist-electron/main.cjs",
   "type": "module",

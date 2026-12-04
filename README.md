@@ -82,7 +82,7 @@ Recordme sits quietly in your **Windows system tray** until you need it. One key
 
 ### 📸 Screenshots and Paint Studio
 
-- **Freeze-frame capture.** The screen freezes, so menus and tooltips stay put. A 4× pixel loupe shows `#HEX` colour and coordinates.
+- **Freeze-frame capture + auto window snap.** The screen freezes so menus stay put, hovering highlights any open app window (exact Win32 DWM bounds, zero shadow halo) for 1-click capture, or drag freely with a 4× pixel loupe (`#HEX` + coordinates).
 - **Corner toast.** A preview appears bottom-right with **Edit**, **OCR**, **Copy**, **Folder** and **Delete**.
 - **Flat PNG files.** Every screenshot is a normal `.png` in your folder. Annotation data lives in a hidden sidecar, so edits stay non-destructive.
 - **13 annotation tools:** Select, Pen, Highlighter, Arrow, Line, Rectangle, Ellipse, Text, numbered Step Badges, Hide/Redact (blur, pixelate or blackout), Spotlight, Crop and Eraser.
@@ -108,7 +108,7 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 ### 🎬 Screen recording
 
 - **Three ways to start:**
-  - **Area Resizer (`Ctrl+Shift+A`)** — captures a 1:1 full-display freeze-frame (stays crystal-clear over YouTube, hardware-accelerated video, and fullscreen apps), lets you resize/snap (`16:9`, `9:16`, `1:1`, `Full`), remembers your last frame, and starts recording the instant you press `Enter`.
+  - **Area Resizer (`Ctrl+Shift+A`)** — captures a 1:1 full-display freeze-frame (stays crystal-clear over YouTube, hardware-accelerated video, and fullscreen apps), supports **Snap Window (`W` / `Alt`+hover)** + presets (`16:9`, `9:16`, `1:1`, `Full`), remembers your last frame, and starts recording the instant you press `Enter`.
   - **Instant full-screen (`Ctrl+Shift+V`)** — starts and stops silently with zero bar popup and zero countdown.
   - **Floating Studio Recording Bar (`Ctrl+Shift+R`)** — redesigned 4-zone floating dock for choosing Screen, Window, or Area along with live-dot toggles for Mic, System Audio, Webcam, Countdown (`0s / 3s / 5s`), Teleprompter, and Capture-Hide Shield.
 - **Cursor-free capture.** FFmpeg `gdigrab -draw_mouse 0` records without the OS cursor. Recordme draws its own smooth vector cursor instead, so you never get a doubled pointer.
@@ -141,6 +141,7 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 - Choose what a tray left-click does: Area Shot, Area Record, Instant Record, Record Bar or Studio.
 - **Obsidian Dark** and **Alabaster Light** themes across Studio and the floating Recording Bar.
 - Pick any base folder and Recordme creates `Recordme\Screenshots`, `Exports` and `Projects` for you.
+- **In-app GitHub update check.** Quietly checks `theshubzworld/RecordME` releases on launch (and on demand in **Settings ⚙️**) and shows a subtle header pill when a newer Windows installer is available.
 
 ---
 

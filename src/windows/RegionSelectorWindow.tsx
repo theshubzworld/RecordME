@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Maximize2, Move, X } from 'lucide-react';
+import { AppWindow, Check, Maximize2, Move, X } from 'lucide-react';
+import type { DetectedWindowRect } from '../../shared/types';
 
 type DragMode =
   | null
@@ -74,6 +75,18 @@ export const RegionSelectorWindow: React.FC = () => {
   // Freeze-frame backdrop: the real screen captured at hotkey time, shown behind the dim + selection so the
   // area is always visible (YouTube / hardware-overlay video / fullscreen apps never show a blank white hole).
   const [backdrop, setBackdrop] = useState<string | null>(null);
+  const [detectedWindows, setDetectedWindows] = useState<DetectedWindowRect[]>([]);
+  const [windowSnapMode, setWindowSnapMode] = useState(false);
+  const [hoveredWindow, setHoveredWindow] = useState<DetectedWindowRect | null>(null);
+
+  useEffect(() => {
+    window.recodme
+      .getRegionDetectedWindows?.()
+      .then((list) => {
+        if (Array.isArray(list)) setDetectedWindows(list);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -134,13 +147,24 @@ export const RegionSelectorWindow: React.FC = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') window.recodme.submitRegionSelection(null);
+      if (e.key === 'Escape') {
+        if (windowSnapMode) {
+          setWindowSnapMode(false);
+          setHoveredWindow(null);
+          return;
+        }
+        window.recodme.submitRegionSelection(null);
+      }
       if (e.key === 'Enter' && box.width >= MIN_SIZE && box.height >= MIN_SIZE) confirm();
+      if (e.key.toLowerCase() === 'w' && detectedWindows.length > 0) {
+        setWindowSnapMode((v) => !v);
+        setHoveredWindow(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [box]);
+  }, [box, windowSnapMode, detectedWindows.length]);
 
   function startDrag(e: React.PointerEvent, mode: DragMode) {
     e.stopPropagation();
@@ -153,9 +177,41 @@ export const RegionSelectorWindow: React.FC = () => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
+  function hitTestWindowAt(px: number, py: number): DetectedWindowRect | null {
+    for (const w of detectedWindows) {
+      if (px >= w.x && px <= w.x + w.width && py >= w.y && py <= w.y + w.height) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  function snapToWindow(win: DetectedWindowRect) {
+    setBox({
+      x: Math.max(0, Math.min(viewport.w - MIN_SIZE, win.x)),
+      y: Math.max(0, Math.min(viewport.h - MIN_SIZE, win.y)),
+      width: Math.max(MIN_SIZE, Math.min(viewport.w, win.width)),
+      height: Math.max(MIN_SIZE, Math.min(viewport.h, win.height)),
+    });
+    setWindowSnapMode(false);
+    setHoveredWindow(null);
+  }
+
   function handlePointerMove(e: React.PointerEvent) {
     const d = dragRef.current;
-    if (!d.mode) return;
+    if (!d.mode) {
+      if ((windowSnapMode || e.altKey) && detectedWindows.length > 0) {
+        const target = e.target as HTMLElement;
+        if (target.closest('[data-region-bar]')) {
+          setHoveredWindow(null);
+        } else {
+          setHoveredWindow(hitTestWindowAt(e.clientX, e.clientY));
+        }
+      } else if (hoveredWindow) {
+        setHoveredWindow(null);
+      }
+      return;
+    }
     const dx = e.clientX - d.startX;
     const dy = e.clientY - d.startY;
     const vw = window.innerWidth;
@@ -253,6 +309,12 @@ export const RegionSelectorWindow: React.FC = () => {
   return (
     <div
       onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest('[data-region-bar]')) return;
+        if ((windowSnapMode || e.altKey) && hoveredWindow) {
+          e.stopPropagation();
+          snapToWindow(hoveredWindow);
+          return;
+        }
         if ((e.target as HTMLElement).closest('[data-region-ui]')) return;
         startDrag(e, 'draw');
       }}
@@ -289,15 +351,57 @@ export const RegionSelectorWindow: React.FC = () => {
         className="fixed bg-black/55 pointer-events-none"
       />
 
+      {/* Auto-Detected Window Hover Highlight (Window Snap Mode or Alt+Hover) */}
+      {hoveredWindow && (
+        <div
+          style={{
+            left: hoveredWindow.x,
+            top: hoveredWindow.y,
+            width: hoveredWindow.width,
+            height: hoveredWindow.height,
+          }}
+          className="fixed z-25 pointer-events-none border-2 border-sky-400 bg-sky-400/12 rounded-md shadow-[0_0_0_1px_rgba(0,0,0,0.6)]"
+        >
+          <div
+            className={`absolute ${
+              hoveredWindow.y < 42 ? 'top-2.5' : '-top-8'
+            } left-2 px-2.5 py-1 rounded-lg bg-obsidian-950/95 border border-sky-400/70 text-[11px] font-bold text-sky-200 shadow-studio whitespace-nowrap`}
+          >
+            Click to snap: {hoveredWindow.title.length > 36 ? `${hoveredWindow.title.slice(0, 35)}…` : hoveredWindow.title} ({hoveredWindow.width}×{hoveredWindow.height})
+          </div>
+        </div>
+      )}
+
       {/* Top Floating Control Bar */}
       <div
         data-region-ui
+        data-region-bar
         className="fixed top-5 left-1/2 -translate-x-1/2 flex items-center gap-2 px-4 py-2 rounded-full studio-glass shadow-studio z-30 whitespace-nowrap"
       >
         <span className="text-xs font-bold text-ambercore-400">
-          {autoRecord ? 'Resize or draw area → Start Recording' : 'Drag edges or draw new area'}
+          {windowSnapMode
+            ? 'Click any window to snap frame (Esc to cancel)'
+            : autoRecord
+              ? 'Resize or draw area → Start Recording'
+              : 'Drag edges or draw new area'}
         </span>
         <div className="h-4 w-px bg-white/10" />
+        {detectedWindows.length > 0 && (
+          <button
+            onClick={() => {
+              setWindowSnapMode((v) => !v);
+              setHoveredWindow(null);
+            }}
+            title="Auto-detect and snap to any visible window (Shortcut: W or hold Alt)"
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition ${
+              windowSnapMode
+                ? 'bg-sky-500 text-white shadow-sm'
+                : 'bg-obsidian-800 hover:bg-obsidian-700 text-sky-300 border border-sky-500/35'
+            }`}
+          >
+            <AppWindow className="w-3 h-3" /> Snap Window
+          </button>
+        )}
         <button
           onClick={() => applyPreset(1280, 720)}
           className="px-2.5 py-1 rounded-full text-xs font-semibold bg-obsidian-800 hover:bg-obsidian-700 text-slate-200 transition"
@@ -365,9 +469,9 @@ export const RegionSelectorWindow: React.FC = () => {
             width: box.width,
             height: box.height,
           }}
-          className={`fixed z-20 border-2 rounded-md cursor-move bg-transparent ${
-            autoRecord ? 'border-signal-red' : 'border-ambercore-400'
-          }`}
+          className={`fixed z-20 border-2 rounded-md bg-transparent ${
+            windowSnapMode ? 'pointer-events-none opacity-40' : 'cursor-move'
+          } ${autoRecord ? 'border-signal-red' : 'border-ambercore-400'}`}
         >
           {/* Live Size + Move Hint Pill */}
           <div

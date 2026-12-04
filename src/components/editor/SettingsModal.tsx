@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, FolderOpen, Keyboard, Layers, RotateCcw, Settings, X } from 'lucide-react';
-import type { AppSettings, HotkeyStatus, TrayClickAction } from '../../../shared/types';
+import {
+  AlertCircle,
+  ArrowUpCircle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  Keyboard,
+  Layers,
+  RefreshCw,
+  RotateCcw,
+  Settings,
+  X,
+} from 'lucide-react';
+import type { AppSettings, HotkeyStatus, TrayClickAction, UpdateCheckResult } from '../../../shared/types';
 import { useEditorStore } from '../../store/editorStore';
 
 type HotkeyField = keyof AppSettings['hotkeys'];
@@ -116,6 +129,9 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
     projectsDir: string;
   } | null>(null);
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null);
+  const [appVersion, setAppVersion] = useState<string>('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const showToast = useEditorStore((s) => s.showToast);
 
   useEffect(() => {
@@ -135,7 +151,29 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
       .getStorageDirs?.()
       .then(setResolvedDirs)
       .catch(() => {});
+    window.recodme
+      .getAppVersion?.()
+      .then(setAppVersion)
+      .catch(() => {});
   }, [open]);
+
+  async function handleCheckUpdates() {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const res = await window.recodme.checkForUpdates(true);
+      setUpdateResult(res);
+      if (res.ok && res.hasUpdate) {
+        showToast(`Recordme v${res.latestVersion} is available!`, 'success');
+      } else if (res.ok) {
+        showToast(`You're up to date (v${res.currentVersion})`, 'info');
+      } else {
+        showToast(res.error || 'Could not check GitHub Releases', 'error');
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
 
   // Pause global shortcuts while recording a key combo so pressing an existing hotkey records instead of firing!
   useEffect(() => {
@@ -526,6 +564,65 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                   </div>
                 );
               })}
+            </div>
+          </section>
+
+          {/* About & GitHub Release Updates Section */}
+          <section className="space-y-2.5 pt-3 border-t border-white/[0.08]">
+            <div className="flex items-center gap-1.5">
+              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                App Version &amp; GitHub Updates
+              </h3>
+            </div>
+            <div className="p-3 rounded-xl studio-card flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-slate-100 flex items-center gap-2">
+                  <span>Recordme Studio {appVersion ? `v${appVersion}` : ''}</span>
+                  {updateResult?.ok && !updateResult.hasUpdate && (
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-extrabold">
+                      Up to date ✓
+                    </span>
+                  )}
+                  {updateResult?.ok && updateResult.hasUpdate && (
+                    <span className="px-1.5 py-0.5 rounded bg-ambercore-500/20 text-ambercore-300 text-[10px] font-extrabold">
+                      v{updateResult.latestVersion} available
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {updateResult && !updateResult.ok
+                    ? updateResult.error || 'Could not reach GitHub Releases'
+                    : 'Checks github.com/theshubzworld/RecordME/releases for newer Windows installers'}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {updateResult?.ok && updateResult.hasUpdate && (
+                  <button
+                    onClick={() =>
+                      window.recodme.openReleaseUrl(updateResult.downloadUrl || updateResult.releaseUrl)
+                    }
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-extrabold transition"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Download v{updateResult.latestVersion}
+                  </button>
+                )}
+                <button
+                  disabled={checkingUpdate}
+                  onClick={handleCheckUpdates}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-[11px] font-bold text-slate-200 disabled:opacity-60 transition"
+                >
+                  <RefreshCw className={`w-3 h-3 text-ambercore-400 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                  {checkingUpdate ? 'Checking…' : 'Check for Updates'}
+                </button>
+                <button
+                  onClick={() => window.recodme.openReleaseUrl('https://github.com/theshubzworld/RecordME/releases')}
+                  title="Open GitHub Releases"
+                  className="p-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-slate-400 hover:text-white transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </section>
         </div>
