@@ -61,6 +61,7 @@ export const HudWindow: React.FC = () => {
   const pausedTotalRef = useRef(0);
   const pauseStartRef = useRef(0);
   const captureSizeRef = useRef({ width: 1920, height: 1080 });
+  const audioOffsetMsRef = useRef(0);
   const startingRecordingRef = useRef(false);
   const stopRecordingRef = useRef<() => void>(() => {});
   const startRecordingRef = useRef<(opts?: { instant?: boolean; region?: RegionRect }) => void>(() => {});
@@ -285,52 +286,122 @@ export const HudWindow: React.FC = () => {
         nativeOpts = { mode: 'screen', offsetX: physDisplayX, offsetY: physDisplayY, width: recW, height: recH, fps: 30 };
       }
 
-      const nativeRes = await window.recodme.nativeRecStart(nativeOpts);
-      nativeStarted = nativeRes.ok;
-      usingNativeRef.current = nativeStarted;
-
       sysAudioChunksRef.current = [];
       sysAudioRecorderRef.current = null;
       screenChunksRef.current = [];
       screenRecorderRef.current = null;
+      micChunksRef.current = [];
+      micRecorderRef.current = null;
+      micTrackRef.current = null;
+      webcamChunksRef.current = [];
+      webcamRecorderRef.current = null;
+      audioOffsetMsRef.current = 0;
+
+      // 0. Pre-acquire Microphone, Webcam, and System Audio loopback BEFORE spawning FFmpeg gdigrab!
+      // This prevents the 1–2s A/V desync caused by waiting on getUserMedia after video already started.
+      if (micEnabled) {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+          activeStreamsRef.current.push(micStream);
+          micTrackRef.current = micStream.getAudioTracks()[0] || null;
+          setMicLiveMuted(false);
+          const micRec = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
+          micRec.ondataavailable = (ev) => {
+            if (ev.data.size > 0) micChunksRef.current.push(ev.data);
+          };
+          micRecorderRef.current = micRec;
+        } catch {
+          setStatusMsg('Mic unavailable — recording without mic');
+        }
+      }
+
+      if (webcamEnabled) {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+            audio: false,
+          });
+          activeStreamsRef.current.push(camStream);
+          const camRec = new MediaRecorder(camStream, {
+            mimeType: 'video/webm;codecs=vp9',
+            videoBitsPerSecond: 4_000_000,
+          });
+          camRec.ondataavailable = (ev) => {
+            if (ev.data.size > 0) webcamChunksRef.current.push(ev.data);
+          };
+          webcamRecorderRef.current = camRec;
+        } catch {
+          setStatusMsg('Webcam unavailable');
+        }
+      }
+
+      // Pre-acquire system audio loopback using an ultra-tiny disabled dummy video track (near-zero VRAM)
+      // Keep the dummy track alive (enabled=false) until recording stops so Chromium never drops WASAPI audio!
+      let preacquiredLoopStream: MediaStream | null = null;
+      if (systemAudio) {
+        const tryLoopback = async (w: number, h: number) =>
+          navigator.mediaDevices.getUserMedia({
+            audio: { mandatory: { chromeMediaSource: 'desktop' } } as unknown as MediaTrackConstraints,
+            video: {
+              mandatory: {
+                chromeMediaSource: 'desktop',
+                ...(desktopSourceId ? { chromeMediaSourceId: desktopSourceId } : {}),
+                maxWidth: w,
+                maxHeight: h,
+                maxFrameRate: 1,
+              },
+            } as unknown as MediaTrackConstraints,
+          });
+        try {
+          preacquiredLoopStream = await tryLoopback(16, 16);
+        } catch {
+          await new Promise((r) => setTimeout(r, 180));
+          try {
+            preacquiredLoopStream = await tryLoopback(64, 64);
+          } catch {
+            setStatusMsg('System audio unavailable — capturing video + mic');
+          }
+        }
+        if (preacquiredLoopStream) {
+          // Disable (do NOT stop!) dummy video track so GPU decode cost is ~0 while keeping desktop audio alive
+          preacquiredLoopStream.getVideoTracks().forEach((t) => {
+            t.enabled = false;
+          });
+          activeStreamsRef.current.push(preacquiredLoopStream);
+          const audioTracks = preacquiredLoopStream.getAudioTracks();
+          if (audioTracks.length > 0) {
+            const audioOnly = new MediaStream(audioTracks);
+            const sysRec = new MediaRecorder(audioOnly, { mimeType: 'audio/webm;codecs=opus' });
+            sysRec.ondataavailable = (ev) => {
+              if (ev.data.size > 0) sysAudioChunksRef.current.push(ev.data);
+            };
+            sysAudioRecorderRef.current = sysRec;
+          }
+        }
+      }
+
+      // 1. Start Native Cursor-Free Windows Recorder (FFmpeg gdigrab -draw_mouse 0)
+      const nativeRes = await window.recodme.nativeRecStart(nativeOpts);
+      nativeStarted = nativeRes.ok;
+      usingNativeRef.current = nativeStarted;
 
       if (nativeStarted) {
         if (effectiveMode === 'region' && activeRegion) {
           window.recodme.setRegionRecordingBorder(activeRegion);
         }
-        // Capture system audio loopback in parallel via Chromium audio-only MediaRecorder
-        if (systemAudio) {
-          try {
-            const loopStream = await navigator.mediaDevices.getUserMedia({
-              audio: { mandatory: { chromeMediaSource: 'desktop' } } as unknown as MediaTrackConstraints,
-              video: {
-                mandatory: {
-                  chromeMediaSource: 'desktop',
-                  chromeMediaSourceId: desktopSourceId,
-                  maxWidth: 320,
-                  maxHeight: 180,
-                  maxFrameRate: 5,
-                },
-              } as unknown as MediaTrackConstraints,
-            });
-            // Drop dummy low-res video track immediately and record only the clean system audio track!
-            loopStream.getVideoTracks().forEach((t) => t.stop());
-            const audioTracks = loopStream.getAudioTracks();
-            if (audioTracks.length > 0) {
-              const audioOnly = new MediaStream(audioTracks);
-              activeStreamsRef.current.push(audioOnly);
-              const sysRec = new MediaRecorder(audioOnly, { mimeType: 'audio/webm;codecs=opus' });
-              sysRec.ondataavailable = (ev) => {
-                if (ev.data.size > 0) sysAudioChunksRef.current.push(ev.data);
-              };
-              sysAudioRecorderRef.current = sysRec;
-            }
-          } catch {
-            setStatusMsg('System audio unavailable — capturing cursor-free video + mic');
-          }
-        }
       } else {
-        // Fallback to Chromium desktopCapturer (embedded OS cursor -> auto-disables duplicate vector cursor!)
+        // Fallback to Chromium desktopCapturer (release separate loopback stream since rawScreenStream carries desktop audio)
+        if (preacquiredLoopStream) {
+          preacquiredLoopStream.getTracks().forEach((t) => t.stop());
+          activeStreamsRef.current = activeStreamsRef.current.filter((s) => s !== preacquiredLoopStream);
+          sysAudioRecorderRef.current = null;
+        }
         const rawScreenStream = await acquireDesktopStream(
           desktopSourceId,
           systemAudio,
@@ -409,60 +480,16 @@ export const HudWindow: React.FC = () => {
 
       captureSizeRef.current = { width: recW, height: recH };
 
-      // Separate Microphone track (supports live mute mid-recording!)
-      micChunksRef.current = [];
-      micRecorderRef.current = null;
-      micTrackRef.current = null;
-      if (micEnabled) {
-        try {
-          const micStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-          });
-          activeStreamsRef.current.push(micStream);
-          micTrackRef.current = micStream.getAudioTracks()[0] || null;
-          setMicLiveMuted(false);
-          const micRec = new MediaRecorder(micStream, { mimeType: 'audio/webm;codecs=opus' });
-          micRec.ondataavailable = (ev) => {
-            if (ev.data.size > 0) micChunksRef.current.push(ev.data);
-          };
-          micRecorderRef.current = micRec;
-        } catch {
-          setStatusMsg('Mic unavailable — recording without mic');
-        }
+      // Start all MediaRecorders immediately and capture exact video-to-audio start offset for millisecond sync
+      const audioStartEpoch = Date.now();
+      if (nativeStarted && nativeRes.startedAtMs) {
+        audioOffsetMsRef.current = Math.max(0, Math.min(2500, audioStartEpoch - nativeRes.startedAtMs));
       }
-
-      // Separate Webcam track
-      webcamChunksRef.current = [];
-      webcamRecorderRef.current = null;
-      if (webcamEnabled) {
-        try {
-          const camStream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-            audio: false,
-          });
-          activeStreamsRef.current.push(camStream);
-          const camRec = new MediaRecorder(camStream, {
-            mimeType: 'video/webm;codecs=vp9',
-            videoBitsPerSecond: 4_000_000,
-          });
-          camRec.ondataavailable = (ev) => {
-            if (ev.data.size > 0) webcamChunksRef.current.push(ev.data);
-          };
-          webcamRecorderRef.current = camRec;
-        } catch {
-          setStatusMsg('Webcam unavailable');
-        }
-      }
-
-      await window.recodme.startTelemetry(telemetryBounds);
       screenRecorderRef.current?.start(250);
       sysAudioRecorderRef.current?.start(250);
       micRecorderRef.current?.start(250);
       webcamRecorderRef.current?.start(250);
+      await window.recodme.startTelemetry(telemetryBounds);
 
       startTimeRef.current = Date.now();
       pausedTotalRef.current = 0;
@@ -536,6 +563,11 @@ export const HudWindow: React.FC = () => {
       new Promise<void>((resolve) => {
         if (!rec || rec.state === 'inactive') return resolve();
         rec.onstop = () => resolve();
+        try {
+          rec.requestData();
+        } catch {
+          // ignore if recorder cannot flush immediately
+        }
         rec.stop();
       });
 
@@ -566,6 +598,7 @@ export const HudWindow: React.FC = () => {
           systemAudioBuffer: sysBlob ? await sysBlob.arrayBuffer() : null,
           micBuffer: micBlob ? await micBlob.arrayBuffer() : null,
           webcamBuffer: camBlob ? await camBlob.arrayBuffer() : null,
+          audioOffsetMs: audioOffsetMsRef.current,
           durationMs,
           width: captureSizeRef.current.width,
           height: captureSizeRef.current.height,

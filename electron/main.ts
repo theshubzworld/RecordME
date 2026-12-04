@@ -1311,39 +1311,88 @@ function registerIpc() {
       throw new Error(stopRes.error || 'Native cursor-free recording failed to finalize');
     }
 
-    // If system audio loopback was captured in parallel, mux it cleanly into screen.mp4
-    if (payload.systemAudioBuffer) {
+    // If system audio loopback was captured in parallel, mux it cleanly into screen.mp4 with exact A/V sync offset
+    const audioOffsetMs =
+      typeof payload.audioOffsetMs === 'number' && Number.isFinite(payload.audioOffsetMs)
+        ? Math.max(0, Math.min(3000, Math.round(payload.audioOffsetMs)))
+        : 0;
+
+    if (payload.systemAudioBuffer && payload.systemAudioBuffer.byteLength > 64) {
       const sysWebm = path.join(folderPath, 'system.webm');
       fs.writeFileSync(sysWebm, Buffer.from(payload.systemAudioBuffer));
+      const offsetArgs = audioOffsetMs > 25 ? ['-itsoffset', (audioOffsetMs / 1000).toFixed(3)] : [];
+      const muxArgs = [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-fflags', '+genpts',
+        '-i', rawVideoFile,
+        ...offsetArgs,
+        '-i', sysWebm,
+        '-map', '0:v:0',
+        '-map', '1:a:0',
+        '-c:v', 'copy',
+        '-c:a', 'aac',
+        '-b:a', '192k',
+        '-ar', '48000',
+        '-af', 'aresample=async=1:first_pts=0',
+        '-movflags', '+faststart',
+        screenFile,
+      ];
       try {
-        await execFileAsync(resolveFfmpegPath(), [
-          '-y', '-hide_banner', '-loglevel', 'error',
-          '-i', rawVideoFile,
-          '-i', sysWebm,
-          '-map', '0:v:0',
-          '-map', '1:a:0',
-          '-c:v', 'copy',
-          '-c:a', 'aac',
-          '-b:a', '192k',
-          '-shortest',
-          '-movflags', '+faststart',
-          screenFile,
-        ]);
+        await execFileAsync(resolveFfmpegPath(), muxArgs);
         fs.rmSync(rawVideoFile, { force: true });
         fs.rmSync(sysWebm, { force: true });
-      } catch {
-        fs.renameSync(rawVideoFile, screenFile);
-        fs.rmSync(sysWebm, { force: true });
+      } catch (muxErr) {
+        console.error('[Recordme] Primary system-audio mux failed, retrying leniently:', muxErr);
+        try {
+          await execFileAsync(resolveFfmpegPath(), [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-err_detect', 'ignore_err',
+            '-i', rawVideoFile,
+            ...offsetArgs,
+            '-i', sysWebm,
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-c:v', 'copy',
+            '-c:a', 'aac',
+            '-b:a', '160k',
+            '-movflags', '+faststart',
+            screenFile,
+          ]);
+          fs.rmSync(rawVideoFile, { force: true });
+          fs.rmSync(sysWebm, { force: true });
+        } catch (retryErr) {
+          console.error('[Recordme] System-audio mux fallback failed:', retryErr);
+          fs.renameSync(rawVideoFile, screenFile);
+          fs.rmSync(sysWebm, { force: true });
+        }
       }
     } else {
       fs.renameSync(rawVideoFile, screenFile);
     }
 
     let micFile: string | null = null;
-    if (payload.micBuffer) {
+    if (payload.micBuffer && payload.micBuffer.byteLength > 64) {
       micFile = path.join(folderPath, 'mic.webm');
       fs.writeFileSync(micFile, Buffer.from(payload.micBuffer));
-      await remuxSeekableWebm(micFile);
+      if (audioOffsetMs > 25) {
+        const syncedMic = path.join(folderPath, 'mic-sync.webm');
+        try {
+          await execFileAsync(resolveFfmpegPath(), [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-i', micFile,
+            '-af', `adelay=${audioOffsetMs}:all=1`,
+            '-c:a', 'libopus',
+            '-b:a', '128k',
+            syncedMic,
+          ]);
+          fs.rmSync(micFile, { force: true });
+          fs.renameSync(syncedMic, micFile);
+        } catch {
+          await remuxSeekableWebm(micFile);
+        }
+      } else {
+        await remuxSeekableWebm(micFile);
+      }
     }
 
     let webcamFile: string | null = null;

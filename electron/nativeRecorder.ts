@@ -25,7 +25,7 @@ export class NativeWindowsRecorder {
   private paused = false;
   private stderrBuf = '';
 
-  async start(opts: NativeRecStartOptions): Promise<{ ok: boolean; error?: string }> {
+  async start(opts: NativeRecStartOptions): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> {
     this.cleanup();
     this.activeOptions = opts;
     this.sessionDir = path.join(os.tmpdir(), `recodme-native-${Date.now()}`);
@@ -40,10 +40,12 @@ export class NativeWindowsRecorder {
     const args: string[] = [
       '-y',
       '-hide_banner',
-      '-loglevel', 'warning',
+      '-loglevel', 'info',
+      '-thread_queue_size', '1024',
+      '-rtbufsize', '256M',
       '-f', 'gdigrab',
       '-framerate', String(fps),
-      '-draw_mouse', '0', // Hide Windows OS cursor from capture — Recodme draws its own smooth vector cursor!
+      '-draw_mouse', '0', // Hide Windows OS cursor from capture — Recordme draws its own smooth vector cursor!
     ];
 
     if (opts.mode === 'window' && opts.windowTitle) {
@@ -65,9 +67,14 @@ export class NativeWindowsRecorder {
 
     args.push(
       '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      '-vsync', 'cfr',
+      '-r', String(fps),
       '-c:v', 'libx264',
       '-preset', 'ultrafast',
       '-tune', 'zerolatency',
+      '-g', String(fps * 2),
+      '-keyint_min', String(fps),
+      '-sc_threshold', '0',
       '-crf', '18',
       '-pix_fmt', 'yuv420p',
       '-movflags', '+faststart',
@@ -76,32 +83,51 @@ export class NativeWindowsRecorder {
     return args;
   }
 
-  private async spawnSegment(): Promise<{ ok: boolean; error?: string }> {
+  private async spawnSegment(): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> {
     if (!this.activeOptions) return { ok: false, error: 'Missing recorder options' };
     const ffmpeg = resolveFfmpegPath();
     const segPath = path.join(this.sessionDir, `seg-${this.segments.length}.mp4`);
     const args = this.buildGdiArgs(this.activeOptions, segPath);
     this.stderrBuf = '';
 
+    const spawnEpoch = Date.now();
     const proc = spawn(ffmpeg, args, { stdio: ['pipe', 'ignore', 'pipe'] });
     this.proc = proc;
-    proc.stderr?.on('data', (d) => {
-      this.stderrBuf += d.toString();
-    });
 
-    // Wait up to 700ms to confirm FFmpeg gdigrab initialized cleanly without crashing
-    const started = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+    // Resolve the exact instant FFmpeg opens Output #0 / Stream mapping (frame #1 grab begins immediately!)
+    // so system-audio / mic MediaRecorders start within ~15ms of video t=0.000s.
+    const started = await new Promise<{ ok: boolean; startedAtMs?: number; error?: string }>((resolve) => {
       let settled = false;
-      const done = (res: { ok: boolean; error?: string }) => {
+      let streamMappedEpoch: number | null = null;
+      const done = (res: { ok: boolean; startedAtMs?: number; error?: string }) => {
         if (settled) return;
         settled = true;
+        clearTimeout(fallbackTimer);
         resolve(res);
       };
+      proc.stderr?.on('data', (d) => {
+        const text = d.toString();
+        this.stderrBuf += text;
+        if (!settled) {
+          if (/Stream mapping:|Output #0/i.test(text)) {
+            streamMappedEpoch = Date.now();
+            done({ ok: true, startedAtMs: streamMappedEpoch });
+            return;
+          }
+          const fm = text.match(/frame=\s*(\d+)/i);
+          if (fm) {
+            const grabbedFrames = Number(fm[1]) || 0;
+            const fps = Math.max(15, this.activeOptions?.fps || 60);
+            const estimatedStart = Math.max(spawnEpoch, Date.now() - Math.round((grabbedFrames / fps) * 1000));
+            done({ ok: true, startedAtMs: streamMappedEpoch ?? estimatedStart });
+          }
+        }
+      });
       proc.once('error', (err) => done({ ok: false, error: err.message }));
       proc.once('close', (code) => {
         done({ ok: false, error: this.stderrBuf.trim() || `FFmpeg exited early with code ${code}` });
       });
-      setTimeout(() => done({ ok: true }), 650);
+      const fallbackTimer = setTimeout(() => done({ ok: true, startedAtMs: streamMappedEpoch ?? spawnEpoch + 120 }), 550);
     });
 
     if (!started.ok) {
@@ -110,7 +136,7 @@ export class NativeWindowsRecorder {
     }
 
     this.segments.push(segPath);
-    return { ok: true };
+    return { ok: true, startedAtMs: started.startedAtMs || spawnEpoch };
   }
 
   private async stopCurrentSegment(): Promise<void> {

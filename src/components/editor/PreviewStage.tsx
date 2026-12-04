@@ -3,6 +3,7 @@ import { Camera, Crosshair, Move, Pause, Play, RotateCcw, SkipBack, SkipForward,
 import { useEditorStore } from '../../store/editorStore';
 import {
   computeOutputDimensions,
+  getClipTimelineSlots,
   getPlaybackRateAt,
   getSequenceDurationMs,
   isTimeTrimmed,
@@ -80,6 +81,7 @@ export const PreviewStage: React.FC = () => {
 
   const stateRef = useRef({ project, currentTimeMs, isPlaying });
   stateRef.current = { project, currentTimeMs, isPlaying };
+  const lastTickEmittedTimeRef = useRef<number>(-1);
 
   async function handleSaveFrameSnapshot() {
     if (!canvasRef.current || !project) return;
@@ -198,7 +200,10 @@ export const PreviewStage: React.FC = () => {
       let startTl = currentTimeMs;
       if (startTl >= totalDur - 40) {
         startTl = 0;
+        lastTickEmittedTimeRef.current = 0;
         setCurrentTimeMs(0);
+      } else {
+        lastTickEmittedTimeRef.current = startTl;
       }
       const { sourceMs } = mapTimelineToSourceMs(project, startTl);
       v.currentTime = sourceMs / 1000;
@@ -219,26 +224,30 @@ export const PreviewStage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
 
-  // Sync seeking ONLY when timeline time, play state, or clip order actually changes (NEVER on blur/style drags!)
+  // Sync seeking when paused, reordering clips, OR when the user explicitly scrubs/skips/restarts during playback —
+  // NEVER re-seek on normal RAF playback ticks (keeps <video> as the uninterrupted hardware master clock!)
   const clipOrderKey = project?.clips.map((c) => `${c.id}:${c.sourceStartMs}-${c.sourceEndMs}`).join('|') || '';
   useEffect(() => {
+    if (isPlaying && Math.abs(currentTimeMs - lastTickEmittedTimeRef.current) < 100) return;
+    lastTickEmittedTimeRef.current = currentTimeMs;
     const v = screenVideoRef.current;
     const cam = webcamVideoRef.current;
     const mic = micAudioRef.current;
+    const mus = musicAudioRef.current;
     if (!v || !project) return;
     const { sourceMs } = mapTimelineToSourceMs(project, currentTimeMs);
     const targetSec = sourceMs / 1000;
     if (!Number.isFinite(targetSec)) return;
-    // Skip redundant seeks when video is already sitting on this frame (prevents Chromium readyState<2 black flicker!)
-    if (Math.abs(v.currentTime - targetSec) > (isPlaying ? 0.22 : 0.015)) {
+    if (Math.abs(v.currentTime - targetSec) > 0.015) {
       v.currentTime = targetSec;
       if (cam && cam.src && cam.readyState >= 1) cam.currentTime = targetSec;
       if (mic && mic.src && mic.readyState >= 1) mic.currentTime = targetSec;
+      if (mus && mus.src && mus.readyState >= 1) mus.currentTime = currentTimeMs / 1000;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTimeMs, isPlaying, project?.id, clipOrderKey]);
 
-  // 60 FPS live studio render loop (fully sequence-aware for Split/Delete/Reorder clips!)
+  // 60 FPS live studio render loop using <video> as the true hardware Master Clock (zero forced seek stutters or black VRAM flickers!)
   useEffect(() => {
     let raf = 0;
     let lastTs = performance.now();
@@ -256,61 +265,105 @@ export const PreviewStage: React.FC = () => {
 
         if (playing) {
           const rate = getPlaybackRateAt(proj, tMs);
-          tMs += dt * rate;
+          const slots = getClipTimelineSlots(proj);
+          const curSlotIdx = Math.max(
+            0,
+            slots.findIndex((s) => tMs >= s.timelineStartMs && tMs <= s.timelineEndMs)
+          );
+          const curSlot = slots[curSlotIdx];
+
+          // Drive timeline from hardware <video> clock whenever decoded & playing inside the current clip
+          // (avoids fighting Chromium's decoder under high GPU/VRAM load from other apps!)
+          let needVideoSeek = false;
+          if (curSlot && v && v.readyState >= 2 && !v.paused && !v.seeking && !v.ended) {
+            const vMs = v.currentTime * 1000;
+            if (vMs >= curSlot.clip.sourceStartMs - 180 && vMs <= curSlot.clip.sourceEndMs + 180) {
+              if (vMs >= curSlot.clip.sourceEndMs - 20) {
+                const nextSlot = slots[curSlotIdx + 1];
+                if (nextSlot) {
+                  tMs = nextSlot.timelineStartMs + 5;
+                  needVideoSeek = true;
+                } else {
+                  tMs = seqDur;
+                }
+              } else {
+                tMs = Math.max(
+                  curSlot.timelineStartMs,
+                  Math.min(curSlot.timelineEndMs, curSlot.timelineStartMs + (vMs - curSlot.clip.sourceStartMs))
+                );
+              }
+            } else {
+              // Video drifted outside active clip slot (e.g. after clip reorder) — step and seek once
+              tMs += dt * rate;
+              needVideoSeek = true;
+            }
+          } else if (v && v.ended) {
+            tMs = seqDur;
+          } else if (!v || !v.src) {
+            tMs += dt * rate;
+          }
+          // Note: if v is temporarily buffering/seeking under VRAM pressure, hold tMs cleanly so audio & video never diverge!
 
           // Auto-skip trimmed/cut regions during playback
           if (isTimeTrimmed(proj, tMs)) {
             const activeTrim = proj.trimRegions.find((r) => tMs >= r.startMs && tMs < r.endMs);
-            if (activeTrim) tMs = activeTrim.endMs + 10;
+            if (activeTrim) {
+              tMs = activeTrim.endMs + 10;
+              needVideoSeek = true;
+            }
           }
 
           if (tMs >= seqDur) {
             tMs = seqDur;
+            lastTickEmittedTimeRef.current = seqDur;
             setCurrentTimeMs(seqDur);
             setIsPlaying(false);
-          } else {
+          } else if (Math.abs(tMs - stateRef.current.currentTimeMs) >= 4) {
+            lastTickEmittedTimeRef.current = tMs;
             setCurrentTimeMs(tMs);
           }
 
-          // Keep underlying video/audio locked to mapped clip source time
+          // Keep underlying video/audio locked cleanly without redundant seeks
           const { sourceMs, muted } = mapTimelineToSourceMs(proj, tMs);
           const targetSec = sourceMs / 1000;
           if (v && v.readyState >= 1) {
-            v.playbackRate = rate;
+            if (Math.abs(v.playbackRate - rate) > 0.01) v.playbackRate = rate;
             v.muted = proj.audio.systemMuted || muted;
-            if (Math.abs(v.currentTime - targetSec) > 0.22) {
+            if (needVideoSeek && !v.seeking && Math.abs(v.currentTime - targetSec) > 0.08) {
               v.currentTime = targetSec;
             }
           }
           if (webcamVideoRef.current && webcamVideoRef.current.src && webcamVideoRef.current.readyState >= 1) {
-            webcamVideoRef.current.playbackRate = rate;
-            if (Math.abs(webcamVideoRef.current.currentTime - targetSec) > 0.25) {
+            if (Math.abs(webcamVideoRef.current.playbackRate - rate) > 0.01) {
+              webcamVideoRef.current.playbackRate = rate;
+            }
+            if (!webcamVideoRef.current.seeking && Math.abs(webcamVideoRef.current.currentTime - targetSec) > 0.4) {
               webcamVideoRef.current.currentTime = targetSec;
             }
           }
           if (micAudioRef.current && micAudioRef.current.src && micAudioRef.current.readyState >= 1) {
-            micAudioRef.current.playbackRate = rate;
+            if (Math.abs(micAudioRef.current.playbackRate - rate) > 0.01) {
+              micAudioRef.current.playbackRate = rate;
+            }
             micAudioRef.current.muted = proj.audio.micMuted || muted;
-            if (Math.abs(micAudioRef.current.currentTime - targetSec) > 0.22) {
+            if (!micAudioRef.current.seeking && Math.abs(micAudioRef.current.currentTime - targetSec) > 0.35) {
               micAudioRef.current.currentTime = targetSec;
             }
           }
         }
 
-        const dims = computeOutputDimensions(
-          proj.beautification.aspectRatio,
-          '1080p',
-          v?.videoWidth || proj.media.width,
-          v?.videoHeight || proj.media.height
-        );
-
-        if (canvas.width !== dims.width || canvas.height !== dims.height) {
-          canvas.width = dims.width;
-          canvas.height = dims.height;
-        }
         const ctx = canvas.getContext('2d');
-        // Never overwrite canvas with a blank frame if video is mid-seek (prevents any black flash!)
-        if (ctx && (!v || !v.src || v.readyState >= 2)) {
+        // Never resize or overwrite the canvas while Chromium is mid-seek or stalling on a GPU/VRAM frame (eliminates black flickers!)
+        const videoReadyToDraw = !v || !v.src || (v.readyState >= 2 && !v.seeking && v.videoWidth > 0);
+        if (ctx && videoReadyToDraw) {
+          const srcW = v && v.videoWidth > 0 ? v.videoWidth : proj.media.width;
+          const srcH = v && v.videoHeight > 0 ? v.videoHeight : proj.media.height;
+          const dims = computeOutputDimensions(proj.beautification.aspectRatio, '1080p', srcW, srcH);
+
+          if (canvas.width !== dims.width || canvas.height !== dims.height) {
+            canvas.width = dims.width;
+            canvas.height = dims.height;
+          }
           renderCompositeFrame({
             ctx,
             width: canvas.width,

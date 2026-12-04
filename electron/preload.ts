@@ -103,7 +103,7 @@ const api = {
     height?: number;
     windowTitle?: string;
     fps?: number;
-  }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('native-rec:start', opts),
+  }): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> => ipcRenderer.invoke('native-rec:start', opts),
   nativeRecPause: (): Promise<boolean> => ipcRenderer.invoke('native-rec:pause'),
   nativeRecResume: (): Promise<boolean> => ipcRenderer.invoke('native-rec:resume'),
   nativeRecStopToProject: (payload: {
@@ -111,6 +111,7 @@ const api = {
     systemAudioBuffer: ArrayBuffer | null;
     micBuffer: ArrayBuffer | null;
     webcamBuffer: ArrayBuffer | null;
+    audioOffsetMs?: number;
     durationMs: number;
     width: number;
     height: number;
