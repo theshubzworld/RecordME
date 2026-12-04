@@ -49,9 +49,9 @@ Recordme sits quietly in your **Windows system tray** until you need it. One key
 | :-- | :-: | :-- |
 | 📸 Grab part of the screen | `PrtSc` | Freeze-frame, drag, release. The PNG is on your clipboard in under 5 ms. |
 | 🔍 Copy text from anywhere | `Ctrl+Shift+T` | Drag over text and it lands on your clipboard in about 65 ms, fully offline. |
-| 🎯 Record just one area | `Ctrl+Shift+A` | A resizable box opens. Press `Enter` and recording starts instantly. |
+| 🎯 Record just one area | `Ctrl+Shift+A` | A 1:1 freeze-frame resizer opens (works over YouTube & fullscreen video). Press `Enter` to record. |
 | ⚡ Record the whole screen | `Ctrl+Shift+V` | Starts immediately with no bar and no countdown. Press again to stop. |
-| 🎬 Edit your recording | — | Auto-zoom, cursor effects, backdrops, captions and export in the Studio editor. |
+| 🎬 Preview & edit captures | `Ctrl+Shift+E` | Browse visual previews & hover-play videos on Studio Home, or jump straight into editing. |
 
 ### Recordme at a glance
 
@@ -107,10 +107,20 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 
 ### 🎬 Screen recording
 
-- **Three ways to start:** Instant (`Ctrl+Shift+V`), Area Resizer (`Ctrl+Shift+A`), or the floating Recording Bar (`Ctrl+Shift+R`) for screen, window or region with mic, webcam and countdown options.
+- **Three ways to start:**
+  - **Area Resizer (`Ctrl+Shift+A`)** — captures a 1:1 full-display freeze-frame (stays crystal-clear over YouTube, hardware-accelerated video, and fullscreen apps), lets you resize/snap (`16:9`, `9:16`, `1:1`, `Full`), remembers your last frame, and starts recording the instant you press `Enter`.
+  - **Instant full-screen (`Ctrl+Shift+V`)** — starts and stops silently with zero bar popup and zero countdown.
+  - **Floating Studio Recording Bar (`Ctrl+Shift+R`)** — redesigned 4-zone floating dock for choosing Screen, Window, or Area along with live-dot toggles for Mic, System Audio, Webcam, Countdown (`0s / 3s / 5s`), Teleprompter, and Capture-Hide Shield.
 - **Cursor-free capture.** FFmpeg `gdigrab -draw_mouse 0` records without the OS cursor. Recordme draws its own smooth vector cursor instead, so you never get a doubled pointer.
 - **Everything in one take:** system audio loopback, microphone, webcam, and a capture-hidden teleprompter.
 - **Telemetry.** Clicks, cursor movement and keystrokes are recorded so the editor can react to them later.
+
+### 🖼️ Visual Studio previews & Quick Peek
+
+- **Recent Captures gallery on Home.** See visual thumbnails of your latest screenshots and recordings the moment you open Studio, with `All`, `Videos`, and `Shots` filters.
+- **Visual Library drawer.** Every recording and screenshot shows a crisp 16:9 thumbnail with resolution or duration pills, plus Rename, Duplicate, Reveal, and Delete.
+- **Hover-to-play video previews.** Move your mouse over any video card on Home or in the Library to preview it silently in place.
+- **Quick Peek lightbox.** Click the eye icon on any card to inspect a full-resolution screenshot or watch a video with audio right inside Studio—with 1-click **Copy PNG**, **Show in Folder**, or **Open in Paint Studio / Video Editor**.
 
 ### 🎞️ Motion editor
 
@@ -127,9 +137,9 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 
 ### 🪟 Tray, themes and settings
 
-- Runs silently in the tray (`npm run start:tray`), with an optional start-with-Windows toggle.
+- Runs silently in the tray (`npm run start:tray`) with a freeform **Studio Clapper** icon, plus an optional start-with-Windows toggle.
 - Choose what a tray left-click does: Area Shot, Area Record, Instant Record, Record Bar or Studio.
-- **Obsidian Dark** and **Alabaster Light** themes.
+- **Obsidian Dark** and **Alabaster Light** themes across Studio and the floating Recording Bar.
 - Pick any base folder and Recordme creates `Recordme\Screenshots`, `Exports` and `Projects` for you.
 
 ---
@@ -291,7 +301,7 @@ electron/    Main process: tray, hotkeys, capture, FFmpeg, OCR, Groq, storage
 shared/      Types and presets used by both processes
 src/
 ├── windows/     HUD, editor, region resizer, snip overlay, toast, countdown
-├── components/  Editor UI: timeline, inspector, settings, export, shortcuts
+├── components/  Editor UI: timeline, inspector, previews, settings, export, shortcuts
 ├── engine/      Canvas compositor and exporter
 └── store/       Editor state
 public/      Icons and brand assets
