@@ -37,9 +37,12 @@ export function isAllowedExternalReleaseUrl(url: string): boolean {
     if (host === 'theshubzworld.github.io') {
       return parsed.pathname.toLowerCase().startsWith(`/${REPO_NAME.toLowerCase()}`);
     }
+    if (host === 'theinstadna.com' || host === 'www.theinstadna.com') {
+      return true;
+    }
     if (host === 'instagram.com' || host === 'www.instagram.com') {
       const p = parsed.pathname.toLowerCase().replace(/\/+$/, '');
-      return p === '/theinstadna' || p === '/shubzailabs';
+      return p === '/theinstadna' || p === '/shubz.ai.labs';
     }
     if (host === 'objects.githubusercontent.com' || host === 'release-assets.githubusercontent.com') {
       return true;

@@ -607,6 +607,14 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                   <span className="text-slate-600">·</span>
                   <button
                     type="button"
+                    onClick={() => window.recodme.openReleaseUrl('https://theinstadna.com')}
+                    className="text-slate-300 hover:text-white hover:underline font-mono"
+                  >
+                    theinstadna.com
+                  </button>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    type="button"
                     onClick={() => window.recodme.openReleaseUrl('https://instagram.com/theinstadna')}
                     className="text-slate-300 hover:text-white hover:underline font-mono"
                   >
@@ -615,10 +623,10 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                   <span className="text-slate-600">·</span>
                   <button
                     type="button"
-                    onClick={() => window.recodme.openReleaseUrl('https://instagram.com/shubzailabs')}
+                    onClick={() => window.recodme.openReleaseUrl('https://instagram.com/shubz.ai.labs')}
                     className="text-slate-300 hover:text-white hover:underline font-mono"
                   >
-                    IG @shubzailabs
+                    IG @shubz.ai.labs
                   </button>
                 </div>
               </div>
