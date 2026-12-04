@@ -10,7 +10,8 @@
 <br>
 
 <a href="https://github.com/theshubzworld/RecordME/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2010%20%2F%2011-e5483f?style=for-the-badge" alt="Download for Windows"></a>&nbsp;
-<a href="https://theshubzworld.github.io/RecordME/"><img src="https://img.shields.io/badge/%F0%9F%8C%90%20Website-theshubzworld.github.io%2FRecordME-1c1b22?style=for-the-badge" alt="Recordme Website"></a>
+<a href="https://theshubzworld.github.io/RecordME/"><img src="https://img.shields.io/badge/%F0%9F%8C%90%20Website-theshubzworld.github.io%2FRecordME-1c1b22?style=for-the-badge" alt="Recordme Website"></a>&nbsp;
+<a href="https://buymeacoffee.com/shubzworld"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20Me%20a%20Coffee-Support%20Recordme-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=181920" alt="Buy Me a Coffee"></a>
 
 <br>
 
@@ -349,6 +350,6 @@ Released under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full t
 
 **Recordme** · *Your screen. Your story.*
 
-<sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">Shubz World (@theshubzworld)</a> · <a href="https://theinstadna.com">theinstadna.com</a> · Instagram: <a href="https://instagram.com/theinstadna">@theinstadna</a> · <a href="https://instagram.com/shubz.ai.labs">@shubz.ai.labs</a></sub>
+<sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">Shubz World (@theshubzworld)</a> · <a href="https://theinstadna.com">theinstadna.com</a> · Instagram: <a href="https://instagram.com/theinstadna">@theinstadna</a> · <a href="https://instagram.com/shubz.ai.labs">@shubz.ai.labs</a> · <a href="https://buymeacoffee.com/shubzworld">☕ Buy Me a Coffee</a></sub>
 
 </div>

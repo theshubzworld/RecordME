@@ -7,6 +7,7 @@
     "name": "Shubz World",
     "url": "https://github.com/theshubzworld"
   },
+  "funding": "https://buymeacoffee.com/shubzworld",
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
