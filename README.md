@@ -331,6 +331,12 @@ Found a bug or have an idea? [Open an issue](https://github.com/theshubzworld/Re
 
 ---
 
+## 🧩 More apps by Shubz World
+
+- **[Owlio](https://theshubzworld.github.io/OwliO/)** ([GitHub](https://github.com/theshubzworld/OwliO)) — Free, offline voice typing companion for any Windows app, powered by local Whisper, Bodhan Flex & Parakeet TDT across 100+ languages including 27 Indian languages and Hinglish.
+
+---
+
 ## 📄 License
 
 Released under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full terms.

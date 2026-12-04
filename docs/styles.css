@@ -1042,6 +1042,112 @@ table.compare-table {
   line-height: 1.65;
 }
 
+/* More Apps Section */
+.more-app-card {
+  background: var(--bg-elev);
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow-hard);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.more-app-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 var(--border);
+}
+
+.more-app-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  flex: 1 1 480px;
+  min-width: 0;
+}
+
+.more-app-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  border: 2px solid var(--border);
+  background: #fcfaf7;
+  padding: 6px;
+  object-fit: contain;
+  flex-shrink: 0;
+  box-shadow: 3px 3px 0 var(--border);
+}
+
+.more-app-info {
+  min-width: 0;
+}
+
+.more-app-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.more-app-title-row h3 {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.more-app-info p {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ink-muted);
+  max-width: 660px;
+}
+
+.more-app-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.more-app-pills span {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  border: 1.2px solid var(--border-soft);
+  color: var(--ink-muted);
+}
+
+.more-app-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .more-app-card {
+    padding: 20px;
+  }
+  .more-app-left {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .more-app-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}
+
 /* Bottom CTA */
 .cta-banner {
   background: var(--studio-shell);
