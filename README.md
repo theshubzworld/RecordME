@@ -334,7 +334,41 @@ Found a bug or have an idea? [Open an issue](https://github.com/theshubzworld/Re
 
 ## 🧩 More apps by Shubz World
 
-- **[Owlio](https://theshubzworld.github.io/OwliO/)** ([GitHub](https://github.com/theshubzworld/OwliO)) — Free, offline voice typing companion for any Windows app, powered by local Whisper, Bodhan Flex & Parakeet TDT across 100+ languages including 27 Indian languages and Hinglish.
+<table>
+  <tr>
+    <td align="center" width="52">
+      <a href="https://theshubzworld.github.io/ShutDaCut/">
+        <img src="docs/assets/shutdacut-icon-128.png" width="36" height="36" alt="ShutDaCut" />
+      </a>
+    </td>
+    <td>
+      <strong><a href="https://theshubzworld.github.io/ShutDaCut/">ShutDaCut</a></strong> &nbsp;·&nbsp; <a href="https://theshubzworld.github.io/ShutDaCut/">Website</a> &nbsp;·&nbsp; <a href="https://github.com/theshubzworld/ShutDaCut">GitHub</a><br />
+      <sub>Free, local-first AI video editor for Windows — 60fps multi-track timeline, Groq Whisper word-synced lyrics, Premiere Color &amp; WebAudio EQ, 4 Studio Themes &amp; NVIDIA NVENC + optional RTX NGX 4K upscaling.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="52">
+      <a href="https://theshubzworld.github.io/SliceRing/">
+        <img src="docs/assets/slicering-icon-128.png" width="36" height="36" alt="SliceRing" />
+      </a>
+    </td>
+    <td>
+      <strong><a href="https://theshubzworld.github.io/SliceRing/">SliceRing</a></strong> &nbsp;·&nbsp; <a href="https://theshubzworld.github.io/SliceRing/">Website</a> &nbsp;·&nbsp; <a href="https://github.com/theshubzworld/SliceRing">GitHub</a><br />
+      <sub>Hold <code>Space</code> on any file in Windows Explorer or Desktop for 35+ instant local actions — live exact-KB compression, visual trimmer, 600 DPI PDF to PNG &amp; one-click Undo.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="52">
+      <a href="https://theshubzworld.github.io/OwliO/">
+        <img src="docs/assets/owlio-icon-128.png" width="36" height="36" alt="Owlio" />
+      </a>
+    </td>
+    <td>
+      <strong><a href="https://theshubzworld.github.io/OwliO/">Owlio</a></strong> &nbsp;·&nbsp; <a href="https://theshubzworld.github.io/OwliO/">Website</a> &nbsp;·&nbsp; <a href="https://github.com/theshubzworld/OwliO">GitHub</a><br />
+      <sub>Free, 100% offline Windows voice typing across 100+ languages, 27 Indian languages &amp; Hinglish powered by local Whisper, Bodhan Flex &amp; Parakeet TDT.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -346,10 +380,14 @@ Released under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full t
 
 <div align="center">
 
-<img src="public/icons/recodme-48.png" width="40" height="40" alt="Recordme icon">
+<img src="public/icons/recodme-48.png" width="44" height="44" alt="Recordme icon">
 
 **Recordme** · *Your screen. Your story.*
 
-<sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">Shubz World (@theshubzworld)</a> · <a href="https://theinstadna.com">theinstadna.com</a> · Instagram: <a href="https://instagram.com/theinstadna">@theinstadna</a> · <a href="https://instagram.com/shubz.ai.labs">@shubz.ai.labs</a> · <a href="https://buymeacoffee.com/shubzworld">☕ Buy Me a Coffee</a></sub>
+<sub>Crafted for Windows with ❤️ by <a href="https://github.com/theshubzworld">Shubz World (@theshubzworld)</a> · <a href="https://theinstadna.com">theinstadna.com</a> · Instagram: <a href="https://instagram.com/theinstadna">@theinstadna</a> · <a href="https://instagram.com/shubz.ai.labs">@shubz.ai.labs</a></sub>
+
+<br><br>
+
+<a href="https://buymeacoffee.com/shubzworld"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20Me%20a%20Coffee-Support%20Shubz%20World-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=181920" alt="Buy Me a Coffee"></a>
 
 </div>
