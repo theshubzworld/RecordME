@@ -3,29 +3,54 @@
   const FALLBACK_VERSION = 'v1.3.1';
   const FALLBACK_DOWNLOAD = `https://github.com/${REPO}/releases/latest`;
 
-  // 1. Theme toggle (Alabaster Light <-> Obsidian Dark)
+  // 1. 4-Theme Studio Switcher (Warm Paper, Matcha Cream, Carbon Dark, Midnight Espresso)
+  const THEMES = [
+    { id: 'paper', name: 'Warm Paper', dot: '#fbf7ee' },
+    { id: 'matcha', name: 'Matcha Cream', dot: '#dcecd5' },
+    { id: 'dark', name: 'Carbon Dark', dot: '#14151e' },
+    { id: 'espresso', name: 'Midnight Espresso', dot: '#3b2618' },
+  ];
+
   const root = document.documentElement;
-  const savedTheme = localStorage.getItem('recordme-site-theme');
-  if (savedTheme === 'dark' || savedTheme === 'light') {
-    root.dataset.theme = savedTheme;
+  function setTheme(themeId) {
+    const valid = THEMES.some((t) => t.id === themeId);
+    const chosen = valid ? themeId : 'paper';
+    root.dataset.theme = chosen;
+    try {
+      localStorage.setItem('recordme-site-theme', chosen);
+    } catch {}
+    document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.setTheme === chosen);
+    });
+    document.querySelectorAll('[data-swatch-theme]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.swatchTheme === chosen);
+    });
   }
 
-  const themeBtn = document.getElementById('theme-toggle');
-  function syncThemeIcon() {
-    if (!themeBtn) return;
-    const isDark = root.dataset.theme === 'dark';
-    themeBtn.setAttribute('aria-label', isDark ? 'Switch to Alabaster Light theme' : 'Switch to Obsidian Dark theme');
-    themeBtn.innerHTML = isDark
-      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>'
-      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
-  }
-  syncThemeIcon();
-  themeBtn?.addEventListener('click', () => {
-    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    localStorage.setItem('recordme-site-theme', next);
-    syncThemeIcon();
+  let savedTheme = 'paper';
+  try {
+    const raw = localStorage.getItem('recordme-site-theme');
+    if (raw === 'light') savedTheme = 'paper';
+    else if (raw) savedTheme = raw;
+  } catch {}
+
+  document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+    btn.addEventListener('click', () => setTheme(btn.dataset.setTheme));
   });
+
+  const themeGrid = document.getElementById('theme-grid');
+  if (themeGrid) {
+    themeGrid.innerHTML = THEMES.map(
+      (t) =>
+        `<button type="button" class="swatch-btn" data-swatch-theme="${t.id}">` +
+        `<span class="swatch-dot" style="background:${t.dot}"></span>` +
+        `<span>${t.name}</span></button>`
+    ).join('');
+    themeGrid.querySelectorAll('[data-swatch-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => setTheme(btn.dataset.swatchTheme));
+    });
+  }
+  setTheme(savedTheme);
 
   // 2. Interactive Hero Studio Monitor Modes
   const HERO_MODES = {

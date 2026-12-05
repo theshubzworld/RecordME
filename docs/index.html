@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="paper">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -31,7 +31,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=3" />
+    <link rel="stylesheet" href="./styles.css?v=4" />
   </head>
   <body>
     <div class="clapper-ribbon" aria-hidden="true"></div>
@@ -45,7 +45,7 @@
 
         <nav class="nav-links" aria-label="Primary">
           <a href="#features">Features</a>
-          <a href="#backdrops">Backdrops</a>
+          <a href="#backdrops">Themes &amp; Backdrops</a>
           <a href="#shortcuts">Shortcuts</a>
           <a href="#compare">Compare</a>
           <a href="#releases">Releases</a>
@@ -53,7 +53,12 @@
         </nav>
 
         <div class="nav-actions">
-          <button id="theme-toggle" class="icon-btn" type="button" title="Toggle Light / Dark theme"></button>
+          <div class="theme-switcher" role="group" aria-label="Theme Switcher">
+            <button type="button" class="theme-dot active" data-set-theme="paper" title="Warm Paper (Light) theme"></button>
+            <button type="button" class="theme-dot" data-set-theme="matcha" title="Matcha Cream (Light) theme"></button>
+            <button type="button" class="theme-dot" data-set-theme="dark" title="Carbon Dark theme"></button>
+            <button type="button" class="theme-dot" data-set-theme="espresso" title="Midnight Espresso (Dark) theme"></button>
+          </div>
           <a
             href="https://github.com/theshubzworld/RecordME"
             target="_blank"
@@ -332,14 +337,19 @@
         <div class="container">
           <div class="backdrop-showcase">
             <div>
-              <div class="section-kicker">Beautify &amp; Device Frames</div>
+              <div class="section-kicker">Light &amp; Dark Themes · Beautify &amp; Device Frames</div>
               <h2 style="margin: 0 0 10px; font-size: clamp(1.55rem, 2.6vw, 2.1rem); font-weight: 800; letter-spacing: -0.03em;">
-                Turn raw captures into launch-ready visuals.
+                Switch themes live — wrap captures in studio visuals.
               </h2>
-              <p style="margin: 0; color: var(--ink-muted); font-size: 0.96rem;">
-                Wrap any screenshot or screen recording in 15 curated studio gradients, rounded corners, realistic
-                drop shadows, and macOS / Browser / Phone device frames. Click a palette to preview:
+              <p style="margin: 0; color: var(--ink-muted); font-size: 0.94rem;">
+                Try all 4 Shubz World light &amp; dark themes on this page and preview Recordme's 15 curated studio
+                gradients, rounded corners, and macOS / Browser / Phone device frames:
               </p>
+
+              <div class="control-group-label">1. Site Theme (Light &amp; Dark — switches live)</div>
+              <div class="swatch-grid" id="theme-grid"></div>
+
+              <div class="control-group-label">2. Studio Backdrop Palette</div>
               <div class="swatch-grid" id="swatch-grid"></div>
             </div>
 
@@ -520,54 +530,161 @@ npm run package:win     # builds Recordme Setup .exe</code></pre>
             <h2>Companion Windows tools built with the same local-first craft.</h2>
           </div>
 
-          <div class="more-app-card">
-            <div class="more-app-left">
-              <img
-                src="./assets/owlio-icon-128.png"
-                alt="Owlio icon"
-                class="more-app-icon"
-                width="64"
-                height="64"
-              />
-              <div class="more-app-info">
-                <div class="more-app-title-row">
-                  <h3>Owlio</h3>
-                  <span class="feature-tag">Voice Typing · Windows 10 / 11</span>
-                  <span class="feature-tag" style="color: var(--emerald);">100% Offline</span>
-                </div>
-                <p>
-                  Free, offline voice typing companion for any Windows app. Press a shortcut, speak naturally in VS
-                  Code, Slack, Notion, or any text field — powered by local Whisper, Bodhan Flex &amp; Parakeet TDT
-                  across 100+ languages including 27 Indian languages &amp; Hinglish.
-                </p>
-                <div class="more-app-pills">
-                  <span>Local CPU &amp; NVIDIA GPU</span>
-                  <span>100+ Languages + Hinglish</span>
-                  <span>No Account Required</span>
+          <div class="more-apps-stack">
+            <!-- SliceRing -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img
+                  src="./assets/slicering-icon-128.png"
+                  alt="SliceRing icon"
+                  class="more-app-icon"
+                  width="64"
+                  height="64"
+                />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>SliceRing</h3>
+                    <span class="feature-tag">Radial File Wheel · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">Live Exact-KB</span>
+                  </div>
+                  <p>
+                    Hold Space on any file in Explorer or Desktop and flick onto 35+ instant local actions — live
+                    exact-KB image compression with Hold-to-Compare, visual audio/video trimmer, clip partitioning,
+                    600 DPI PDF to PNG, and one-click safe Undo.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Hold Space Wheel</span>
+                    <span>Live Exact-KB Compressor</span>
+                    <span>5 Engines Bundled</span>
+                  </div>
                 </div>
               </div>
+              <div class="more-app-actions">
+                <a
+                  href="https://theshubzworld.github.io/SliceRing/"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-primary btn-sm"
+                >
+                  Visit SliceRing Website
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7" />
+                    <path d="M7 7h10v10" />
+                  </svg>
+                </a>
+                <a
+                  href="https://github.com/theshubzworld/SliceRing"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-secondary btn-sm"
+                >
+                  GitHub Repo
+                </a>
+              </div>
             </div>
-            <div class="more-app-actions">
-              <a
-                href="https://theshubzworld.github.io/OwliO/"
-                target="_blank"
-                rel="noopener"
-                class="btn btn-primary btn-sm"
-              >
-                Visit Owlio Website
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
-                </svg>
-              </a>
-              <a
-                href="https://github.com/theshubzworld/OwliO"
-                target="_blank"
-                rel="noopener"
-                class="btn btn-secondary btn-sm"
-              >
-                GitHub Repo
-              </a>
+
+            <!-- ShutDaCut -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img
+                  src="./assets/shutdacut-icon-128.png"
+                  alt="ShutDaCut icon"
+                  class="more-app-icon"
+                  width="64"
+                  height="64"
+                />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>ShutDaCut</h3>
+                    <span class="feature-tag">AI Video Studio · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">NVENC + NGX 4K</span>
+                  </div>
+                  <p>
+                    Free, local-first Windows video editor with a 60fps multi-track timeline, Groq Whisper word-synced
+                    lyrics &amp; Hinglish karaoke, Premiere-style Color &amp; WebAudio EQ, 4 Studio Themes, and NVIDIA
+                    NGX 4K upscaling.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>60fps Timeline</span>
+                    <span>Word-Synced Karaoke</span>
+                    <span>NVENC + NGX 4K</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a
+                  href="https://theshubzworld.github.io/ShutDaCut/"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-primary btn-sm"
+                >
+                  Visit ShutDaCut Website
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7" />
+                    <path d="M7 7h10v10" />
+                  </svg>
+                </a>
+                <a
+                  href="https://github.com/theshubzworld/ShutDaCut"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-secondary btn-sm"
+                >
+                  GitHub Repo
+                </a>
+              </div>
+            </div>
+
+            <!-- Owlio -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img
+                  src="./assets/owlio-icon-128.png"
+                  alt="Owlio icon"
+                  class="more-app-icon"
+                  width="64"
+                  height="64"
+                />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>Owlio</h3>
+                    <span class="feature-tag">Voice Typing · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">100% Offline</span>
+                  </div>
+                  <p>
+                    Free, offline voice typing companion for any Windows app. Press a shortcut, speak naturally in VS
+                    Code, Slack, Notion, or any text field — powered by local Whisper, Bodhan Flex &amp; Parakeet TDT
+                    across 100+ languages including 27 Indian languages &amp; Hinglish.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Local CPU &amp; NVIDIA GPU</span>
+                    <span>100+ Languages + Hinglish</span>
+                    <span>No Account Required</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a
+                  href="https://theshubzworld.github.io/OwliO/"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-primary btn-sm"
+                >
+                  Visit Owlio Website
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 17 17 7" />
+                    <path d="M7 7h10v10" />
+                  </svg>
+                </a>
+                <a
+                  href="https://github.com/theshubzworld/OwliO"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-secondary btn-sm"
+                >
+                  GitHub Repo
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -726,6 +843,6 @@ npm run package:win     # builds Recordme Setup .exe</code></pre>
       </div>
     </footer>
 
-    <script src="./app.js?v=2"></script>
+    <script src="./app.js?v=3"></script>
   </body>
 </html>
