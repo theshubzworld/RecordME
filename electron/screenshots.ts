@@ -143,8 +143,9 @@ export function saveScreenshot(shot: ScreenshotProject): ScreenshotProject {
     updated.folderPath = imgPath;
     updated.imageFile = imgPath;
     const metaPath = getMetaPathForImage(imgPath);
-    fs.writeFileSync(metaPath, JSON.stringify(updated, null, 2), 'utf-8');
-  }
+    fs.writeFileSync(metaPath + '.tmp', JSON.stringify(updated, null, 2), 'utf-8');
+    fs.renameSync(metaPath + '.tmp', metaPath);
+  } else throw new Error('Screenshot file missing');
   return updated;
 }
 
@@ -180,7 +181,7 @@ export function loadScreenshot(targetPath: string): ScreenshotProject | null {
       parsed.imageFile = targetPath;
       return parsed;
     } catch {
-      // fall through to rebuild clean metadata from image
+      return null; // never reveal a source if redaction metadata is corrupt
     }
   }
 
@@ -585,10 +586,9 @@ export async function captureScreenshot(opts: {
     fetchWindowIcons: false,
   });
 
-  let picked =
-    (opts.sourceId ? sources.find((s) => s.id === opts.sourceId) : undefined) ||
-    sources.find((s) => String(disp.id) === s.display_id) ||
-    sources[0];
+  const picked = opts.mode === 'window'
+    ? sources.find(s => s.id === opts.sourceId)
+    : sources.find(s => String(disp.id) === s.display_id);
 
   if (!picked || picked.thumbnail.isEmpty()) {
     throw new Error('Could not capture screen image — no capture source available.');

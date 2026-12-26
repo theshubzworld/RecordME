@@ -141,10 +141,11 @@ export function saveProject(project: RecodmeProject): RecodmeProject {
   };
   fs.mkdirSync(updated.folderPath, { recursive: true });
   fs.writeFileSync(
-    path.join(updated.folderPath, 'project.json'),
+    path.join(updated.folderPath, 'project.json.tmp'),
     JSON.stringify(updated, null, 2),
     'utf-8'
   );
+  fs.renameSync(path.join(updated.folderPath,'project.json.tmp'),path.join(updated.folderPath,'project.json'));
   return updated;
 }
 
@@ -188,6 +189,8 @@ export function listProjects(): ProjectSummary[] {
       name: proj.name,
       folderPath: proj.folderPath,
       screenFile: proj.media.screenFile,
+      micFile: proj.media.micFile,
+      audio: proj.audio,
       updatedAt: proj.updatedAt,
       durationMs: proj.media.durationMs,
       width: proj.media.width,

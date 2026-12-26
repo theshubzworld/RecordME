@@ -1,3 +1,4 @@
+import { planEdits } from '../../shared/audioPlan';
 import type { AspectRatioPreset, ExportProgress, ExportRequest, RecodmeProject } from '../../shared/types';
 import {
   buildExportTimelineTimestamps,
@@ -9,12 +10,17 @@ import {
 async function seekVideo(video: HTMLVideoElement, timeSec: number): Promise<void> {
   const clamped = Math.max(0, Math.min(video.duration || 0, timeSec));
   if (Math.abs(video.currentTime - clamped) < 0.004) return;
-  await new Promise<void>((resolve) => {
-    const onSeeked = () => {
-      video.removeEventListener('seeked', onSeeked);
-      resolve();
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('error', failed);
     };
-    video.addEventListener('seeked', onSeeked, { once: true });
+    const done = () => { cleanup(); resolve(); };
+    const failed = () => { cleanup(); reject(new Error('Export seek failed. Check the source video.')); };
+    const timer = setTimeout(failed, 12000);
+    video.addEventListener('seeked', done);
+    video.addEventListener('error', failed);
     video.currentTime = clamped;
   });
 }
@@ -23,7 +29,7 @@ export async function runStudioExport(
   project: RecodmeProject,
   req: ExportRequest,
   onProgress: (p: ExportProgress) => void,
-  signal: { cancelled: boolean }
+  signal: { cancelled: boolean; cancel?:()=>void }
 ): Promise<string[]> {
   const outputs: string[] = [];
 
@@ -65,7 +71,7 @@ export async function runStudioExport(
       req.aspectRatios.length > 0 ? req.aspectRatios : [project.beautification.aspectRatio];
 
     for (let aIdx = 0; aIdx < aspects.length; aIdx++) {
-      if (signal.cancelled) break;
+      if (signal.cancelled) return outputs;
       const aspect = aspects[aIdx];
       const dims = computeOutputDimensions(
         aspect,
@@ -87,6 +93,7 @@ export async function runStudioExport(
         fileName,
       });
 
+      signal.cancel = () => { void window.recodme.cancelExportSession(sessionId); };
       const canvas = document.createElement('canvas');
       canvas.width = dims.width;
       canvas.height = dims.height;
@@ -144,8 +151,10 @@ export async function runStudioExport(
           screenPath: project.media.screenFile,
           micPath: project.media.micFile,
           audioSettings: project.audio,
-          trimRegions: project.trimRegions,
+          spans: planEdits(project),
+          hasSystemAudio: project.media.hasSystemAudio,
         });
+        if (signal.cancelled) return outputs;
         outputs.push(outputPath);
       } catch (err) {
         await window.recodme.cancelExportSession(sessionId);

@@ -17,7 +17,12 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
   const [outputDir, setOutputDir] = useState<string>('');
-  const cancelRef = useRef({ cancelled: false });
+  const cancelRef = useRef<{cancelled:boolean; cancel?:()=>void}>({ cancelled:false });
+  function cancelExport() {
+    cancelRef.current.cancelled = true;
+    cancelRef.current.cancel?.();
+    setProgress(null);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -45,6 +50,12 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
 
   async function handleStartExport() {
     if (!project || exporting) return;
+    if (format === 'mp4' && project.media.captureWarnings?.length &&
+        !confirm('Recording warnings: ' + project.media.captureWarnings.join(' • ') + ' Export available tracks?')) return;
+    if (format === 'mp4' && (!project.media.micFile || project.audio.micMuted || !project.audio.micVolume) &&
+        (project.media.hasSystemAudio === false || project.audio.systemMuted || !project.audio.systemVolume) &&
+        (!project.audio.musicPath || !project.audio.musicVolume) &&
+        !confirm('All audio tracks are off or missing. Export a silent MP4?')) return;
     cancelRef.current = { cancelled: false };
     setExporting(true);
     setProgress({ stage: 'rendering', percent: 2, currentLabel: 'Preparing studio renderer…' });
@@ -64,6 +75,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
         cancelRef.current
       );
     } catch (err) {
+      if (cancelRef.current.cancelled) return;
       setProgress({
         stage: 'error',
         percent: 0,
@@ -97,7 +109,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
           </div>
           <button
             onClick={() => {
-              if (exporting) cancelRef.current.cancelled = true;
+              if (exporting) cancelExport();
               onClose();
             }}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5"
@@ -319,7 +331,7 @@ export const ExportModal: React.FC<{ open: boolean; onClose: () => void }> = ({ 
           {exporting ? (
             <button
               onClick={() => {
-                cancelRef.current.cancelled = true;
+                cancelExport();
               }}
               className="px-4 py-2 rounded-xl bg-red-500/20 border border-red-500/50 text-red-300 text-xs font-bold"
             >

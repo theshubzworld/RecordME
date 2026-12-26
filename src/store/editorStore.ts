@@ -56,7 +56,8 @@ interface EditorState {
   clickToZoomMode: boolean;
   toast: StudioToast | null;
 
-  setProject: (proj: RecodmeProject | null) => void;
+  flushPending: () => boolean;
+  setProject: (proj: RecodmeProject | null, deleting?: boolean) => void;
   setCurrentTimeMs: (ms: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setSelected: (sel: SelectedItem) => void;
@@ -159,9 +160,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   clickToZoomMode: false,
   toast: null,
 
-  setProject: (proj) => {
-    // Always cancel any pending debounced save so closing/deleting a project never resurrects it!
+  flushPending: () => {
     cancelAutoSave();
+    const {project,saveStatus} = get();
+    if (!project || saveStatus === 'saved' || typeof window === 'undefined') return true;
+    const saved = window.recodme.flushEdit('project', project);
+    set({saveStatus:saved ? 'saved' : 'unsaved'});
+    if (!saved) get().showToast('Save failed. Check storage and retry before switching.', 'error');
+    return saved;
+  },
+
+  setProject: (proj, deleting = false) => {
+    if (deleting) cancelAutoSave();
+    else if (!get().flushPending()) return;
     set({
       project: proj,
       past: [],
@@ -214,7 +225,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       past: recordHistory ? [...state.past.slice(-39), curr] : state.past,
       future: recordHistory ? [] : state.future,
     }));
-    scheduleAutoSave(next, (saveStatus) => set({ saveStatus }));
+    scheduleAutoSave(next, (saveStatus) => { if(get().project === next) set({saveStatus}); });
   },
 
   undo: () => {
@@ -226,7 +237,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       past: past.slice(0, -1),
       future: [project, ...future.slice(0, 39)],
     });
-    scheduleAutoSave(previous, (saveStatus) => set({ saveStatus }));
+    scheduleAutoSave(previous, (saveStatus) => { if(get().project === previous) set({saveStatus}); });
   },
 
   redo: () => {
@@ -238,7 +249,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       past: [...past, project],
       future: future.slice(1),
     });
-    scheduleAutoSave(next, (saveStatus) => set({ saveStatus }));
+    scheduleAutoSave(next, (saveStatus) => { if(get().project === next) set({saveStatus}); });
   },
 
   updateBeautification: (patch) =>
@@ -710,9 +721,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({ saveStatus: 'saving' });
     try {
       await window.recodme.saveProject(proj);
-      set({ saveStatus: 'saved' });
+      if(get().project === proj) set({ saveStatus: 'saved' });
     } catch {
-      set({ saveStatus: 'unsaved' });
+      if(get().project === proj) set({ saveStatus: 'unsaved' });
     }
   },
 }));

@@ -45,7 +45,8 @@ import { useEditorStore } from '../store/editorStore';
 import { useScreenshotStore } from '../store/screenshotStore';
 import { useThemeStore, type ThemeMode } from '../store/themeStore';
 import { analyzeAudioForSilences } from '../engine/AudioAI';
-import type { ProjectSummary, ScreenshotSummary, UpdateCheckResult } from '../../shared/types';
+import { UpdateDialog } from '../components/editor/UpdateDialog';
+import type { ProjectSummary, ScreenshotSummary, UpdateState } from '../../shared/types';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB';
@@ -62,7 +63,10 @@ export const EditorWindow: React.FC = () => {
   const project = useEditorStore((s) => s.project);
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const toast = useEditorStore((s) => s.toast);
-  const setProject = useEditorStore((s) => s.setProject);
+  const setProject = (next: import('../../shared/types').RecodmeProject | null, deleting = false) => {
+    if (next && !useScreenshotStore.getState().flushPending()) return;
+    useEditorStore.getState().setProject(next, deleting);
+  };
   const renameProject = useEditorStore((s) => s.renameProject);
   const forceSaveNow = useEditorStore((s) => s.forceSaveNow);
   const setWaveformPeaks = useEditorStore((s) => s.setWaveformPeaks);
@@ -70,7 +74,10 @@ export const EditorWindow: React.FC = () => {
 
   const shot = useScreenshotStore((s) => s.shot);
   const shotSaveStatus = useScreenshotStore((s) => s.saveStatus);
-  const setShot = useScreenshotStore((s) => s.setShot);
+  const setShot = (next: import('../../shared/types').ScreenshotProject | null, deleting = false) => {
+    if (next && !useEditorStore.getState().flushPending()) return;
+    useScreenshotStore.getState().setShot(next, deleting);
+  };
   const renameShot = useScreenshotStore((s) => s.renameShot);
   const forceSaveShotNow = useScreenshotStore((s) => s.forceSaveNow);
 
@@ -80,6 +87,8 @@ export const EditorWindow: React.FC = () => {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [screenshots, setScreenshots] = useState<ScreenshotSummary[]>([]);
   const [libraryTab, setLibraryTab] = useState<LibraryFilter>('all');
+  const [unfinished,setUnfinished] = useState<string[]>([]);
+  const [bindings,setBindings] = useState<Record<string,string>>({});
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -91,11 +100,43 @@ export const EditorWindow: React.FC = () => {
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const [quickPreviewItem, setQuickPreviewItem] = useState<PreviewableItem | null>(null);
   const [homeGalleryTab, setHomeGalleryTab] = useState<LibraryFilter>('all');
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [update, setUpdate] = useState<UpdateState>({ stage: 'idle' });
+  const [updateError, setUpdateError] = useState('');
+  function runUpdate(action: 'download' | 'install' | 'cancel' | 'check') {
+    setUpdateError('');
+    if (action === 'install') {
+      if (showExport) {
+        setUpdateError('Finish your export and close the export window before installing.');
+        return;
+      }
+      if (!useEditorStore.getState().flushPending() || !useScreenshotStore.getState().flushPending()) {
+        setUpdateError('Changes could not be saved. Retry saving before installing.');
+        return;
+      }
+    }
+    void window.recodme.updateAction(action).catch(() => setUpdateError('Studio could not reach the updater. Please retry.'));
+  }
+  function checkUpdates() {
+    setShowUpdateModal(true);
+    runUpdate('check');
+  }
   const [showUpdateModal, setShowUpdateModal] = useState(false);
 
   useEffect(() => {
     bootstrap();
+    const beforeUnload = (event:BeforeUnloadEvent) => {
+      if (!useEditorStore.getState().flushPending() || !useScreenshotStore.getState().flushPending()) {
+        event.preventDefault();
+        event.returnValue = false;
+      }
+    };
+    window.addEventListener('beforeunload',beforeUnload);
+    const offRecord = window.recodme.onRecordingAction(action=>{
+      if (action !== 'prepare') return;
+      useEditorStore.getState().setIsPlaying(false);
+      document.querySelectorAll<HTMLMediaElement>('video,audio').forEach(el => el.pause());
+      setQuickPreviewItem(null);
+    });
     const unsubProj = window.recodme.onProjectOpened(async (folderPath) => {
       const loaded = await window.recodme.loadProject(folderPath);
       if (loaded) {
@@ -121,12 +162,10 @@ export const EditorWindow: React.FC = () => {
     const unsubSettings = window.recodme.onOpenSettingsRequested(() => {
       setShowSettings(true);
     });
-    const unsubUpdate = window.recodme.onUpdateAvailable?.((info) => {
-      if (info?.ok && info.hasUpdate) {
-        setUpdateInfo(info);
-      }
-    });
+    const unsubUpdate = window.recodme.onUpdates?.(setUpdate, checkUpdates);
     return () => {
+      offRecord();
+      window.removeEventListener('beforeunload',beforeUnload);
       unsubProj();
       unsubShot();
       unsubLib();
@@ -138,11 +177,13 @@ export const EditorWindow: React.FC = () => {
 
   useEffect(() => {
     if (!project) return;
-    const audioSrc = project.media.micFile || project.media.screenFile;
+    let stale = false;
+    const audioSrc = project.media.micFile && !project.audio.micMuted ? project.media.micFile : project.media.screenFile;
     analyzeAudioForSilences(window.recodme.getMediaUrl(audioSrc))
-      .then((res) => setWaveformPeaks(res.waveformPeaks))
-      .catch(() => setWaveformPeaks([]));
-  }, [project?.id, project?.media.micFile, project?.media.screenFile, setWaveformPeaks]);
+      .then((res) => { if (!stale) setWaveformPeaks(res.waveformPeaks); })
+      .catch(() => { if (!stale) setWaveformPeaks([]); });
+    return () => { stale = true; };
+  }, [project?.id, project?.media.micFile, project?.media.screenFile, project?.audio.micMuted, setWaveformPeaks]);
 
   // Global Studio Keyboard Shortcuts (Video Editor + Welcome Screen Clipboard Paste)
   useEffect(() => {
@@ -232,6 +273,11 @@ export const EditorWindow: React.FC = () => {
   }, []);
 
   async function refreshLibrary() {
+    window.recodme.unfinishedTakes().then(setUnfinished).catch(()=>{});
+    window.recodme.getAppSettings().then(({settings,hotkeyStatus})=>{
+      setBindings(Object.fromEntries(Object.entries(settings.hotkeys).map(([k,v])=>
+        [k,hotkeyStatus[k as keyof typeof hotkeyStatus] ? v.replace('CommandOrControl','Ctrl') : 'Unbound'])));
+    }).catch(()=>{});
     const [vidList, shotList] = await Promise.all([
       window.recodme.listProjects().catch(() => []),
       window.recodme.listScreenshots().catch(() => []),
@@ -242,7 +288,7 @@ export const EditorWindow: React.FC = () => {
   }
 
   async function bootstrap() {
-    const [activeProjPath, activeShotPath, { vidList, shotList }] = await Promise.all([
+    const [activeProjPath, activeShotPath] = await Promise.all([
       window.recodme.getActiveProjectPath().catch(() => null),
       window.recodme.getActiveScreenshotPath().catch(() => null),
       refreshLibrary(),
@@ -254,17 +300,13 @@ export const EditorWindow: React.FC = () => {
         return;
       }
     }
-    const target = activeProjPath || vidList[0]?.folderPath;
+    const target = activeProjPath;
     if (target) {
       const loaded = await window.recodme.loadProject(target);
       if (loaded) {
         setProject(loaded);
         return;
       }
-    }
-    if (shotList[0]?.folderPath) {
-      const loadedShot = await window.recodme.loadScreenshot(shotList[0].folderPath);
-      if (loadedShot) setShot(loadedShot);
     }
   }
 
@@ -406,10 +448,10 @@ export const EditorWindow: React.FC = () => {
     try {
       // CRITICAL on Windows: release active <video>/<audio>/<img> handles & cancel auto-save BEFORE deleting!
       if (wasActiveVideo) {
-        setProject(null);
+        setProject(null,true);
         await new Promise((r) => setTimeout(r, 90));
       } else if (wasActiveShot) {
-        setShot(null);
+        setShot(null,true);
         await new Promise((r) => setTimeout(r, 70));
       }
 
@@ -489,6 +531,7 @@ export const EditorWindow: React.FC = () => {
             onClick={() => {
               setProject(null);
               setShot(null);
+              refreshLibrary();
             }}
             title="Home / Start New"
             className="hover:opacity-90 transition"
@@ -566,10 +609,11 @@ export const EditorWindow: React.FC = () => {
                 />
                 <Pencil className="w-3 h-3 text-slate-500 opacity-0 group-hover:opacity-100 pointer-events-none absolute right-2 transition" />
               </div>
+              {activeSaveStatus === 'unsaved' ? <button className="text-xs text-red-400" onClick={()=>project?forceSaveNow():forceSaveShotNow()}>Unsaved · Retry</button> :
               <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-500">
                 <Check className="w-3 h-3 text-emerald-400" />
                 {activeSaveStatus === 'saving' ? 'Saving…' : 'Auto-saved'}
-              </span>
+              </span>}
             </div>
           )}
         </div>
@@ -602,16 +646,21 @@ export const EditorWindow: React.FC = () => {
             ))}
           </div>
 
-          {updateInfo?.hasUpdate && (
-            <button
-              onClick={() => setShowUpdateModal(true)}
-              title={`Recordme v${updateInfo.latestVersion} is available on GitHub Releases`}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 text-[11px] font-extrabold text-emerald-300 transition"
-            >
-              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
-              v{updateInfo.latestVersion}
-            </button>
-          )}
+          <button
+            onClick={checkUpdates}
+            title="Check for Updates"
+            aria-label="Check for Updates"
+            className={`flex items-center gap-1.5 p-1.5 rounded-lg border transition ${update.result?.hasUpdate
+              ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-emerald-400'
+              : 'bg-obsidian-800 hover:bg-obsidian-700 border-white/10 text-slate-400 hover:text-ambercore-300'}`}
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5" />
+            {update.result?.hasUpdate && <span className="text-[11px] font-bold">
+              {update.stage === 'ready' ? 'Install' : update.stage === 'downloading'
+                ? Math.floor(100 * (update.received || 0) / (update.result.installerSize || 1)) + '%'
+                : 'v' + update.result.latestVersion}
+            </span>}
+          </button>
 
           <button
             onClick={() => setShowSettings(true)}
@@ -844,7 +893,7 @@ export const EditorWindow: React.FC = () => {
                           <button onClick={() => handleOpenItem(item)} className="w-full text-left space-y-2">
                             <MediaPreviewThumb
                               kind={item.kind}
-                              filePath={item.kind === 'screenshot' ? item.data.imageFile : item.data.screenFile}
+                              filePath={item.kind === 'screenshot' ? item.data.folderPath : item.data.screenFile}
                               durationMs={item.kind === 'video' ? item.data.durationMs : undefined}
                               width={item.data.width}
                               height={item.data.height}
@@ -977,6 +1026,10 @@ export const EditorWindow: React.FC = () => {
           <ScreenshotStudio />
         ) : project ? (
           <div className="flex-1 flex flex-col min-w-0 min-h-0">
+            {!!project.media.captureWarnings?.length &&
+              <button className="px-3 py-1 bg-amber-500/10 text-amber-400 text-xs" onClick={()=>window.recodme.revealInExplorer(project.folderPath)}>
+                {project.media.captureWarnings.join(' • ')} · Show files
+              </button>}
             <div className="flex-1 flex min-h-0">
               <PreviewStage />
               <InspectorSidebar />
@@ -990,6 +1043,9 @@ export const EditorWindow: React.FC = () => {
               <div className="w-20 h-20 rounded-3xl studio-glass border-ambercore-500/35 shadow-studio flex items-center justify-center mb-4">
                 <BrandMark size={54} />
               </div>
+              {unfinished.map(dir => <button key={dir} className="text-amber-400 text-xs mb-2" onClick={()=>window.recodme.revealInExplorer(dir)}>
+                Interrupted recording · Reveal recovery files · {dir.split(/[\\/]/).pop()}
+              </button>)}
               <h1 className="text-2xl font-extrabold tracking-tight text-white">
                 Welcome to <span className="text-ambercore-400">Recordme</span> Studio
               </h1>
@@ -1001,7 +1057,7 @@ export const EditorWindow: React.FC = () => {
                 onClick={() => window.recodme.showHud()}
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ambercore-500 hover:bg-ambercore-400 text-white font-extrabold text-sm shadow-amberGlow transition"
               >
-                <span className="w-2.5 h-2.5 rounded-full bg-signal-red" /> Start Recording
+                <span className="w-2.5 h-2.5 rounded-full bg-signal-red" /> Set up recording
               </button>
               <button
                 onClick={() => window.recodme.captureAreaScreenshot()}
@@ -1067,7 +1123,7 @@ export const EditorWindow: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-white">Screen OCR</span>
                   <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-emerald-500/35 font-mono text-[10px] font-bold text-emerald-400">
-                    Ctrl+Shift+T
+                    {bindings.areaOcr}
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
@@ -1082,7 +1138,7 @@ export const EditorWindow: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-white">Area Record</span>
                   <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-sky-500/35 font-mono text-[10px] font-bold text-sky-300">
-                    Ctrl+Shift+A
+                    {bindings.areaRecord}
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
@@ -1097,11 +1153,11 @@ export const EditorWindow: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-extrabold text-white">Instant Record</span>
                   <kbd className="px-1.5 py-0.5 rounded bg-obsidian-950 border border-rose-500/35 font-mono text-[10px] font-bold text-rose-300">
-                    Ctrl+Shift+V
+                    {bindings.instantRecord}
                   </kbd>
                 </div>
                 <p className="text-[10px] text-slate-400 leading-relaxed">
-                  Starts/stops full-screen recording with zero bar popup (Ctrl+Shift+R for bar).
+                  Start or stop screen capture with a compact timer and live audio meters.
                 </p>
               </button>
             </div>
@@ -1193,7 +1249,7 @@ export const EditorWindow: React.FC = () => {
                         >
                           <MediaPreviewThumb
                             kind={item.kind}
-                            filePath={item.kind === 'screenshot' ? item.data.imageFile : item.data.screenFile}
+                            filePath={item.kind === 'screenshot' ? item.data.folderPath : item.data.screenFile}
                             durationMs={item.kind === 'video' ? item.data.durationMs : undefined}
                             width={item.data.width}
                             height={item.data.height}
@@ -1264,76 +1320,19 @@ export const EditorWindow: React.FC = () => {
         onClose={() => setShowShortcuts(false)}
         onOpenSettings={() => setShowSettings(true)}
       />
-      <SettingsModal open={showSettings} onClose={() => setShowSettings(false)} />
+      <SettingsModal open={showSettings} onCheckUpdates={checkUpdates} onClose={() => {setShowSettings(false);refreshLibrary();}} />
       <MediaPreviewModal
         item={quickPreviewItem}
         onClose={() => setQuickPreviewItem(null)}
         onOpenInStudio={handleOpenItem}
-        onCopyImage={() => {
-          if (quickPreviewItem?.kind === 'screenshot') {
-            window.recodme.shotToastCopy(quickPreviewItem.data.folderPath);
-            showToast('Screenshot copied to Clipboard', 'success');
-          }
+        onCopyImage={async dataUrl => {
+          const ok = await window.recodme.copyScreenshotDataUrl(dataUrl).catch(()=>false);
+          showToast(ok ? 'Edited screenshot copied' : 'Copy failed', ok ? 'success':'error');
         }}
       />
 
-      {/* Non-Intrusive GitHub Release Update Modal */}
-      {showUpdateModal && updateInfo && (
-        <div
-          data-studio-modal
-          onClick={() => setShowUpdateModal(false)}
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl studio-glass shadow-studio overflow-hidden flex flex-col"
-          >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
-                  <ArrowUpCircle className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-extrabold text-white">
-                    {updateInfo.releaseName || `Recordme v${updateInfo.latestVersion}`}
-                  </h2>
-                  <p className="text-[11px] font-mono text-slate-400">
-                    v{updateInfo.currentVersion} → v{updateInfo.latestVersion}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowUpdateModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 max-h-[45vh] overflow-y-auto">
-              <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-300">
-                {updateInfo.notes || 'A newer Windows release of Recordme is ready on GitHub Releases.'}
-              </pre>
-            </div>
-            <div className="px-5 py-3 border-t border-white/[0.08] bg-obsidian-950/60 flex items-center justify-between gap-2">
-              <button
-                onClick={() => window.recodme.openReleaseUrl(updateInfo.releaseUrl)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-slate-300 hover:text-white transition"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> View on GitHub
-              </button>
-              <button
-                onClick={() => {
-                  window.recodme.openReleaseUrl(updateInfo.downloadUrl || updateInfo.releaseUrl);
-                  setShowUpdateModal(false);
-                }}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-xs transition"
-              >
-                <Download className="w-3.5 h-3.5" /> Download Installer (.exe)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showUpdateModal && <UpdateDialog state={update} error={updateError} onAction={runUpdate}
+        onClose={() => setShowUpdateModal(false)} />}
     </div>
   );
 };

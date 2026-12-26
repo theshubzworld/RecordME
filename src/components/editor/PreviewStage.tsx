@@ -211,9 +211,16 @@ export const PreviewStage: React.FC = () => {
       if (mic && mic.src) mic.currentTime = sourceMs / 1000;
       if (mus && mus.src) mus.currentTime = startTl / 1000;
 
-      v.play().catch(() => {});
+      v.play().catch(() => {
+        if (useEditorStore.getState().isPlaying) {
+          setIsPlaying(false);
+          useEditorStore.getState().showToast('Unable to play video. Check the recording file.', 'error');
+        }
+      });
       if (cam && cam.src) cam.play().catch(() => {});
-      if (mic && mic.src) mic.play().catch(() => {});
+      if (mic && mic.src) mic.play().catch(() => {
+        if (useEditorStore.getState().isPlaying) useEditorStore.getState().showToast('Microphone playback failed', 'error');
+      });
       if (mus && mus.src) mus.play().catch(() => {});
     } else {
       v.pause();
@@ -268,7 +275,7 @@ export const PreviewStage: React.FC = () => {
           const slots = getClipTimelineSlots(proj);
           const curSlotIdx = Math.max(
             0,
-            slots.findIndex((s) => tMs >= s.timelineStartMs && tMs <= s.timelineEndMs)
+            slots.findIndex((s) => tMs >= s.timelineStartMs && tMs < s.timelineEndMs)
           );
           const curSlot = slots[curSlotIdx];
 
@@ -298,7 +305,9 @@ export const PreviewStage: React.FC = () => {
               needVideoSeek = true;
             }
           } else if (v && v.ended) {
-            tMs = seqDur;
+            const next = slots[curSlotIdx+1];
+            tMs = next ? next.timelineStartMs : seqDur;
+            needVideoSeek = Boolean(next);
           } else if (!v || !v.src) {
             tMs += dt * rate;
           }
@@ -329,15 +338,17 @@ export const PreviewStage: React.FC = () => {
           if (v && v.readyState >= 1) {
             if (Math.abs(v.playbackRate - rate) > 0.01) v.playbackRate = rate;
             v.muted = proj.audio.systemMuted || muted;
-            if (needVideoSeek && !v.seeking && Math.abs(v.currentTime - targetSec) > 0.08) {
+            if (needVideoSeek && !v.seeking && Math.abs(v.currentTime - targetSec) > 0.015) {
+              const restart = v.ended;
               v.currentTime = targetSec;
+              if (restart) v.play().catch(()=>setIsPlaying(false));
             }
           }
           if (webcamVideoRef.current && webcamVideoRef.current.src && webcamVideoRef.current.readyState >= 1) {
             if (Math.abs(webcamVideoRef.current.playbackRate - rate) > 0.01) {
               webcamVideoRef.current.playbackRate = rate;
             }
-            if (!webcamVideoRef.current.seeking && Math.abs(webcamVideoRef.current.currentTime - targetSec) > 0.4) {
+            if (!webcamVideoRef.current.seeking && Math.abs(webcamVideoRef.current.currentTime - targetSec) > (needVideoSeek ? 0.015 : 0.4)) {
               webcamVideoRef.current.currentTime = targetSec;
             }
           }
@@ -346,8 +357,9 @@ export const PreviewStage: React.FC = () => {
               micAudioRef.current.playbackRate = rate;
             }
             micAudioRef.current.muted = proj.audio.micMuted || muted;
-            if (!micAudioRef.current.seeking && Math.abs(micAudioRef.current.currentTime - targetSec) > 0.35) {
+            if (!micAudioRef.current.seeking && Math.abs(micAudioRef.current.currentTime - targetSec) > (needVideoSeek ? 0.015 : 0.35)) {
               micAudioRef.current.currentTime = targetSec;
+              if (needVideoSeek && micAudioRef.current.paused) micAudioRef.current.play().catch(()=>{});
             }
           }
         }
@@ -494,7 +506,8 @@ export const PreviewStage: React.FC = () => {
           if (
             Number.isFinite(v.duration) &&
             v.duration > 0 &&
-            Math.abs(v.duration * 1000 - project.media.durationMs) > 500
+            (Math.abs(v.duration * 1000 - project.media.durationMs) > 500 ||
+              (v.videoWidth > 0 && (v.videoWidth !== project.media.width || v.videoHeight !== project.media.height)))
           ) {
             const dur = Math.round(v.duration * 1000);
             useEditorStore.getState().mutateProject(
@@ -507,7 +520,7 @@ export const PreviewStage: React.FC = () => {
                   height: v.videoHeight || p.media.height,
                 },
                 clips:
-                  p.clips.length === 1 && p.clips[0].sourceStartMs === 0
+                  p.clips.length === 1 && p.clips[0].sourceStartMs === 0 && p.clips[0].sourceEndMs === p.media.durationMs
                     ? [{ ...p.clips[0], sourceEndMs: dur }]
                     : p.clips,
               }),

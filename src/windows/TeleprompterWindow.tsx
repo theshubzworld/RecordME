@@ -10,6 +10,12 @@ export const TeleprompterWindow: React.FC = () => {
   const [fontSize, setFontSize] = useState(20);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
+  useEffect(()=>{
+    const pauseHidden = () => { if (document.hidden) setScrolling(false); };
+    document.addEventListener('visibilitychange',pauseHidden);
+    return ()=>document.removeEventListener('visibilitychange',pauseHidden);
+  }, []);
+
   useEffect(() => {
     if (!scrolling) return;
     let raf = 0;

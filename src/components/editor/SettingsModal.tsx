@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowUpCircle,
   CheckCircle2,
-  Download,
   ExternalLink,
   FolderOpen,
   Keyboard,
@@ -13,7 +12,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import type { AppSettings, HotkeyStatus, TrayClickAction, UpdateCheckResult } from '../../../shared/types';
+import type { AppSettings, HotkeyStatus, TrayClickAction } from '../../../shared/types';
 import { useEditorStore } from '../../store/editorStore';
 
 type HotkeyField = keyof AppSettings['hotkeys'];
@@ -42,17 +41,17 @@ const HOTKEY_ROWS: { field: HotkeyField; label: string; hint: string }[] = [
   {
     field: 'areaRecord',
     label: 'Select Area Resizer → Start Recording',
-    hint: 'Opens resizable capture box — press Enter or Start Recording to record immediately (press again to stop)',
+    hint: 'Opens resizable capture box — press Enter to start. During recording, reveal controls',
   },
   {
     field: 'instantRecord',
-    label: 'Instant Start / Stop Recording (No Bar)',
-    hint: 'Starts recording immediately in background without opening the Recording Bar — press again to stop',
+    label: 'Instant Start / Stop Recording',
+    hint: 'Starts a screen recording with a compact timer. Press again to stop',
   },
   {
     field: 'toggleRecordHud',
     label: 'Show / Hide Recording Bar',
-    hint: 'Summons floating recorder bar on demand (press again to hide or stop)',
+    hint: 'Show or hide setup. During recording, expand or collapse controls',
   },
   {
     field: 'openStudio',
@@ -120,7 +119,7 @@ function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
   return [...mods, key].join('+');
 }
 
-export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+export const SettingsModal: React.FC<{ open: boolean; onClose: () => void; onCheckUpdates: () => void }> = ({ open, onClose, onCheckUpdates }) => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [status, setStatus] = useState<HotkeyStatus | null>(null);
   const [resolvedDirs, setResolvedDirs] = useState<{
@@ -130,8 +129,6 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
   } | null>(null);
   const [recordingField, setRecordingField] = useState<HotkeyField | null>(null);
   const [appVersion, setAppVersion] = useState<string>('');
-  const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const showToast = useEditorStore((s) => s.showToast);
 
   useEffect(() => {
@@ -156,24 +153,6 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
       .then(setAppVersion)
       .catch(() => {});
   }, [open]);
-
-  async function handleCheckUpdates() {
-    if (checkingUpdate) return;
-    setCheckingUpdate(true);
-    try {
-      const res = await window.recodme.checkForUpdates(true);
-      setUpdateResult(res);
-      if (res.ok && res.hasUpdate) {
-        showToast(`Recordme v${res.latestVersion} is available!`, 'success');
-      } else if (res.ok) {
-        showToast(`You're up to date (v${res.currentVersion})`, 'info');
-      } else {
-        showToast(res.error || 'Could not check GitHub Releases', 'error');
-      }
-    } finally {
-      setCheckingUpdate(false);
-    }
-  }
 
   // Pause global shortcuts while recording a key combo so pressing an existing hotkey records instead of firing!
   useEffect(() => {
@@ -579,21 +558,9 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
               <div>
                 <div className="text-xs font-bold text-slate-100 flex items-center gap-2">
                   <span>Recordme Studio {appVersion ? `v${appVersion}` : ''}</span>
-                  {updateResult?.ok && !updateResult.hasUpdate && (
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[10px] font-extrabold">
-                      Up to date ✓
-                    </span>
-                  )}
-                  {updateResult?.ok && updateResult.hasUpdate && (
-                    <span className="px-1.5 py-0.5 rounded bg-ambercore-500/20 text-ambercore-300 text-[10px] font-extrabold">
-                      v{updateResult.latestVersion} available
-                    </span>
-                  )}
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5">
-                  {updateResult && !updateResult.ok
-                    ? updateResult.error || 'Could not reach GitHub Releases'
-                    : 'Checks github.com/theshubzworld/RecordME/releases for newer Windows installers'}
+                  Check for new releases and install Windows updates from Studio.
                 </div>
                 <div className="text-[10px] text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span>Built by <strong className="text-slate-200">Shubz World</strong></span>
@@ -631,23 +598,11 @@ export const SettingsModal: React.FC<{ open: boolean; onClose: () => void }> = (
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {updateResult?.ok && updateResult.hasUpdate && (
-                  <button
-                    onClick={() =>
-                      window.recodme.openReleaseUrl(updateResult.downloadUrl || updateResult.releaseUrl)
-                    }
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-extrabold transition"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Download v{updateResult.latestVersion}
-                  </button>
-                )}
                 <button
-                  disabled={checkingUpdate}
-                  onClick={handleCheckUpdates}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-[11px] font-bold text-slate-200 disabled:opacity-60 transition"
+                  onClick={onCheckUpdates}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-[11px] font-bold text-slate-200 transition"
                 >
-                  <RefreshCw className={`w-3 h-3 text-ambercore-400 ${checkingUpdate ? 'animate-spin' : ''}`} />
-                  {checkingUpdate ? 'Checking…' : 'Check for Updates'}
+                  <RefreshCw className="w-3 h-3 text-ambercore-400" /> Check for Updates
                 </button>
                 <button
                   onClick={() => window.recodme.openReleaseUrl('https://github.com/theshubzworld/RecordME/releases')}

@@ -1,6 +1,6 @@
 (() => {
   const REPO = 'theshubzworld/RecordME';
-  const FALLBACK_VERSION = 'v1.3.1';
+  const FALLBACK_VERSION = 'v1.3.2';
   const FALLBACK_DOWNLOAD = `https://github.com/${REPO}/releases/latest`;
 
   // 1. 4-Theme Studio Switcher (Warm Paper, Matcha Cream, Carbon Dark, Midnight Espresso)

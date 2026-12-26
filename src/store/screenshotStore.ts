@@ -31,7 +31,8 @@ interface ScreenshotState {
   stepSize: number;
   zoomLevel: number; // 0 = Fit, or 0.25..4.0
 
-  setShot: (shot: ScreenshotProject | null) => void;
+  flushPending: () => boolean;
+  setShot: (shot: ScreenshotProject | null, deleting?: boolean) => void;
   setTool: (tool: ScreenshotTool) => void;
   setSelectedId: (id: string | null) => void;
   setColor: (color: string) => void;
@@ -122,8 +123,18 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
   stepSize: 16,
   zoomLevel: 0, // 0 = auto fit
 
-  setShot: (shot) => {
+  flushPending: () => {
     cancelShotAutoSave();
+    const {shot, saveStatus} = get();
+    if (!shot || saveStatus === 'saved' || typeof window === 'undefined') return true;
+    const saved = window.recodme.flushEdit('shot',shot);
+    set({saveStatus:saved ? 'saved' : 'unsaved'});
+    return saved;
+  },
+
+  setShot: (shot, deleting = false) => {
+    if (deleting) cancelShotAutoSave();
+    else if (!get().flushPending()) return;
     set({
       shot,
       past: [],
@@ -166,7 +177,7 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       past: recordHistory ? [...s.past.slice(-49), curr] : s.past,
       future: recordHistory ? [] : s.future,
     }));
-    scheduleShotAutoSave(next, (saveStatus) => set({ saveStatus }));
+    scheduleShotAutoSave(next, (saveStatus) => { if(get().shot === next) set({saveStatus}); });
   },
 
   undo: () => {
@@ -180,7 +191,7 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       selectedId: null,
       nextStepNumber: computeNextStepNumber(prev),
     });
-    scheduleShotAutoSave(prev, (saveStatus) => set({ saveStatus }));
+    scheduleShotAutoSave(prev, (saveStatus) => { if(get().shot === prev) set({saveStatus}); });
   },
 
   redo: () => {
@@ -194,7 +205,7 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
       selectedId: null,
       nextStepNumber: computeNextStepNumber(next),
     });
-    scheduleShotAutoSave(next, (saveStatus) => set({ saveStatus }));
+    scheduleShotAutoSave(next, (saveStatus) => { if(get().shot === next) set({saveStatus}); });
   },
 
   renameShot: (name) => get().mutateShot((s) => ({ ...s, name })),
@@ -315,9 +326,9 @@ export const useScreenshotStore = create<ScreenshotState>((set, get) => ({
     set({ saveStatus: 'saving' });
     try {
       await window.recodme.saveScreenshot(shot);
-      set({ saveStatus: 'saved' });
+      if(get().shot === shot) set({ saveStatus: 'saved' });
     } catch {
-      set({ saveStatus: 'unsaved' });
+      if(get().shot === shot) set({ saveStatus: 'unsaved' });
     }
   },
 }));

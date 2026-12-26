@@ -44,6 +44,14 @@ export class TelemetryRecorder {
   private cursor: TelemetryCursorSample[] = [];
   private clicks: TelemetryClickEvent[] = [];
   private keys: TelemetryKeyEvent[] = [];
+  private bursts: {startMs:number;endMs:number}[] = [];
+  private typing = {start:0,end:0,count:0};
+
+  private endTyping() {
+    const {start,end,count} = this.typing;
+    if (count >= 10 && end - start >= 2200) this.bursts.push({startMs:start,endMs:end});
+    this.typing = {start:0,end:0,count:0};
+  }
   private hookCleanup: (() => void) | null = null;
   private lastX = -1;
   private lastY = -1;
@@ -64,6 +72,7 @@ export class TelemetryRecorder {
     this.cursor = [];
     this.clicks = [];
     this.keys = [];
+    this.bursts = [];
     this.lastX = -1;
     this.lastY = -1;
 
@@ -161,8 +170,19 @@ export class TelemetryRecorder {
         parts.push(keyLabel);
 
         const isShortcut = Boolean(
-          ev.ctrlKey || ev.altKey || ev.metaKey || ['Enter', 'Esc', 'Tab', 'Backspace', 'Del'].includes(keyLabel) || keyLabel.startsWith('F')
+          ev.ctrlKey || ev.altKey || ev.metaKey || ['Enter', 'Esc', 'Tab', 'Backspace', 'Del'].includes(keyLabel) || /^F\d{1,2}$/.test(keyLabel)
         );
+        // Discard ordinary text and AltGr combinations before storage.
+        if (!isShortcut) {
+          // Smart Pacing needs only burst boundaries, never characters or individual timings.
+          const now = this.getElapsedMs();
+          if (now - this.typing.end > 550) this.endTyping();
+          if (!this.typing.count) this.typing.start = now;
+          this.typing.count++;
+          this.typing.end = now;
+          return;
+        }
+        if (ev.ctrlKey && ev.altKey && !ev.metaKey) return;
         this.keys.push({
           t: this.getElapsedMs(),
           combo: parts.join(' + '),
@@ -192,6 +212,7 @@ export class TelemetryRecorder {
 
   pause() {
     if (!this.active || this.paused) return;
+    this.endTyping();
     this.paused = true;
     this.pauseStartedAt = Date.now();
   }
@@ -203,6 +224,7 @@ export class TelemetryRecorder {
   }
 
   stop(): RecordingTelemetry {
+    this.endTyping();
     const durationMs = this.getElapsedMs();
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
@@ -224,6 +246,7 @@ export class TelemetryRecorder {
       cursor: this.cursor,
       clicks: this.clicks,
       keys: this.keys,
+      typingBursts: this.bursts,
     };
   }
 }

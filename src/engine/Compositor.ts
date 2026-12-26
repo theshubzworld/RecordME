@@ -1,3 +1,4 @@
+import { planEdits } from '../../shared/audioPlan';
 import type {
   AspectRatioPreset,
   CursorStyleId,
@@ -101,7 +102,7 @@ export function mapTimelineToSourceMs(
   if (slots.length === 0) return { sourceMs: Math.max(0, timelineMs), clipId: 'clip-default', muted: false };
   const clamped = Math.max(0, Math.min(slots[slots.length - 1].timelineEndMs, timelineMs));
   for (const s of slots) {
-    if (clamped >= s.timelineStartMs && clamped <= s.timelineEndMs) {
+    if (clamped >= s.timelineStartMs && clamped < s.timelineEndMs) {
       return {
         sourceMs: s.clip.sourceStartMs + (clamped - s.timelineStartMs),
         clipId: s.clip.id,
@@ -130,22 +131,18 @@ export function getPlaybackRateAt(project: RecodmeProject, timeMs: number): numb
 }
 
 export function buildExportTimelineTimestamps(project: RecodmeProject, fps: number): number[] {
-  const stepMs = 1000 / fps;
-  const duration = Math.max(200, getSequenceDurationMs(project));
+  if (!Number.isFinite(fps) || fps <= 0) throw new Error('Invalid frame rate');
+  let outputMs = 0;
   const times: number[] = [];
-  let t = 0;
-  let guard = 0;
-  while (t < duration && guard < 180000) {
-    guard++;
-    if (!isTimeTrimmed(project, t)) {
-      times.push(t);
-      const rate = getPlaybackRateAt(project, t);
-      t += stepMs * rate;
-    } else {
-      t += stepMs;
+  for (const span of planEdits(project)) {
+    const end = outputMs + (span.to - span.from) / span.rate;
+    const frames = Math.ceil(end * fps / 1000 - 1e-7);
+    while (times.length < frames) {
+      times.push(span.timeline + Math.max(0, times.length * 1000 / fps - outputMs) * span.rate);
     }
+    outputMs = end;
   }
-  return times.length > 0 ? times : [0];
+  return times;
 }
 
 function sampleRawCursor(

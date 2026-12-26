@@ -47,6 +47,10 @@ app.whenReady().then(async () => {
       sizeBytes: 18400000,
     },
   ]);
+  ipcMain.handle('recording:unfinished', () => []);
+  ipcMain.handle('screenshot:preview', (_e,file) => ({
+    folderPath:file, imageFile:file, annotations:[], crop:null, beautification:{enabled:false},
+  }));
   ipcMain.handle('screenshot:list', () => [
     {
       id: 'shot-1',

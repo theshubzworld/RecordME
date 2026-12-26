@@ -11,6 +11,8 @@ const require = createRequire(import.meta.url);
 const electronBin = require('electron');
 
 const suites = [
+  { name: 'Windows updates and safe installer handoff', cmd: process.execPath, args: [path.join(__dirname, 'verify_updates.cjs')] },
+  { name: 'Recording, audio edits, privacy and recovery', cmd: process.execPath, args: [path.join(__dirname, 'verify_recording_upgrade.cjs')] },
   { name: 'Editing Logic (Split/Reorder/Delete/Blur/Undo)', cmd: process.execPath, args: [path.join(__dirname, 'verify_editing_logic.mjs')] },
   { name: 'DPI Region Crop & Zoom Camera Math', cmd: process.execPath, args: [path.join(__dirname, 'verify_zoom_and_region.mjs')] },
   { name: 'A/V Sync, Live FFmpeg CFR/Mux & Code Invariants', cmd: process.execPath, args: [path.join(__dirname, 'verify_av_sync_and_invariants.cjs')] },

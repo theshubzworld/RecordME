@@ -13,10 +13,12 @@ import type {
   ProjectSummary,
   RecodmeProject,
   RecordingTelemetry,
+  RecordingPhase,
+  RecordingPayload,
   RegionRect,
   ScreenshotProject,
   ScreenshotSummary,
-  UpdateCheckResult,
+  UpdateState,
 } from '../shared/types';
 
 const api = {
@@ -64,7 +66,23 @@ const api = {
     };
   },
   toggleTeleprompter: () => ipcRenderer.invoke('window:toggle-teleprompter'),
-  runCountdown: (seconds: number) => ipcRenderer.invoke('window:run-countdown', seconds),
+  runCountdown: (seconds: number, displayId?: number): Promise<boolean> => ipcRenderer.invoke('window:run-countdown', seconds, displayId),
+  unfinishedTakes: (): Promise<string[]> => ipcRenderer.invoke('recording:unfinished'),
+  hudReady: () => ipcRenderer.send('hud:ready'),
+  cancelCountdown: () => ipcRenderer.send('countdown:cancel'),
+  recordingPhase: (phase: RecordingPhase, message = '') => ipcRenderer.send('recording:phase', phase, message),
+  onRecordingAction: (cb: (action: 'toggle' | 'cancel' | 'prepare' | 'reveal' | 'hide') => void) => {
+    const fn = (_: Electron.IpcRendererEvent, action: Parameters<typeof cb>[0]) => cb(action);
+    ipcRenderer.on('recording:action', fn);
+    return () => { ipcRenderer.removeListener('recording:action', fn); };
+  },
+  beginTake: (): Promise<string> => ipcRenderer.invoke('recording:begin'),
+  writeTrack: (track: 'screen' | 'mic' | 'system' | 'webcam', bytes: Uint8Array): Promise<void> =>
+    ipcRenderer.invoke('recording:write', track, bytes),
+  sealVideo: (): Promise<void> => ipcRenderer.invoke('recording:seal-video'),
+  abandonTake: (): Promise<void> => ipcRenderer.invoke('recording:abandon'),
+  confirmFrames: (): Promise<boolean> => ipcRenderer.invoke('recording:frames'),
+  recorderHealth: (): Promise<string> => ipcRenderer.invoke('recording:health'),
   onCountdownTick: (cb: (n: number) => void): (() => void) => {
     const fn = (_e: Electron.IpcRendererEvent, n: number) => cb(n);
     ipcRenderer.on('countdown:tick', fn);
@@ -92,7 +110,6 @@ const api = {
   pauseTelemetry: () => ipcRenderer.invoke('telemetry:pause'),
   resumeTelemetry: () => ipcRenderer.invoke('telemetry:resume'),
   stopTelemetry: (): Promise<RecordingTelemetry> => ipcRenderer.invoke('telemetry:stop'),
-  setRecordingBadge: (isRecording: boolean) => ipcRenderer.send('tray:set-recording', isRecording),
 
   // Native Cursor-Free Windows Recorder (FFmpeg gdigrab -draw_mouse 0)
   nativeRecStart: (opts: {
@@ -106,30 +123,12 @@ const api = {
   }): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> => ipcRenderer.invoke('native-rec:start', opts),
   nativeRecPause: (): Promise<boolean> => ipcRenderer.invoke('native-rec:pause'),
   nativeRecResume: (): Promise<boolean> => ipcRenderer.invoke('native-rec:resume'),
-  nativeRecStopToProject: (payload: {
-    name?: string;
-    systemAudioBuffer: ArrayBuffer | null;
-    micBuffer: ArrayBuffer | null;
-    webcamBuffer: ArrayBuffer | null;
-    audioOffsetMs?: number;
-    durationMs: number;
-    width: number;
-    height: number;
-    telemetry: RecordingTelemetry;
-  }): Promise<RecodmeProject> => ipcRenderer.invoke('native-rec:stop-to-project', payload),
-
-  // Project Storage
-  createRecordingProject: (payload: {
-    name?: string;
-    screenBuffer: ArrayBuffer;
-    micBuffer: ArrayBuffer | null;
-    webcamBuffer: ArrayBuffer | null;
-    durationMs: number;
-    width: number;
-    height: number;
-    telemetry: RecordingTelemetry;
-    embeddedOsCursor?: boolean;
-  }): Promise<RecodmeProject> => ipcRenderer.invoke('project:create-from-recording', payload),
+  nativeRecStopToProject: (payload: RecordingPayload): Promise<RecodmeProject> => ipcRenderer.invoke('native-rec:stop-to-project', payload),
+  createRecordingProject: (payload: RecordingPayload): Promise<RecodmeProject> => ipcRenderer.invoke('project:create-from-recording', payload),
+  // Synchronous only on navigation or unload with pending edits.
+  flushEdit: (kind:'project'|'shot', data: RecodmeProject|ScreenshotProject): boolean =>
+    ipcRenderer.sendSync('edit:flush', kind, data),
+  previewScreenshot: (file:string): Promise<ScreenshotProject | null> => ipcRenderer.invoke('screenshot:preview',file),
   importVideoAsProject: (): Promise<RecodmeProject | null> => ipcRenderer.invoke('project:import-video'),
   listProjects: (): Promise<ProjectSummary[]> => ipcRenderer.invoke('project:list'),
   loadProject: (folderPath: string): Promise<RecodmeProject | null> =>
@@ -188,7 +187,8 @@ const api = {
       screenPath?: string | null;
       micPath?: string | null;
       audioSettings: AudioSettings;
-      trimRegions: { startMs: number; endMs: number }[];
+      spans: import('../shared/audioPlan').EditSpan[];
+      hasSystemAudio?: boolean;
     }
   ): Promise<{ outputPath: string }> => ipcRenderer.invoke('export:finish', sessionId, audioCtx),
   cancelExportSession: (sessionId: string) => ipcRenderer.invoke('export:cancel', sessionId),
@@ -280,6 +280,7 @@ const api = {
       width: number;
       height: number;
       thumbDataUrl: string;
+      ocrCopied?: boolean;
       ocrText?: string;
       ocrMs?: number;
     }) => void
@@ -350,13 +351,18 @@ const api = {
 
   // App Version & In-App GitHub Release Update Checker
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
-  checkForUpdates: (force?: boolean): Promise<UpdateCheckResult> => ipcRenderer.invoke('app:check-updates', force),
+  updateAction: (action: 'check' | 'download' | 'cancel' | 'install'): Promise<void> =>
+    ipcRenderer.invoke('updates:action', action),
   openReleaseUrl: (url: string): Promise<boolean> => ipcRenderer.invoke('app:open-release-url', url),
-  onUpdateAvailable: (cb: (info: UpdateCheckResult) => void): (() => void) => {
-    const fn = (_e: Electron.IpcRendererEvent, info: UpdateCheckResult) => cb(info);
-    ipcRenderer.on('app:update-available', fn);
+  onUpdates: (state: (info: UpdateState) => void, open: () => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, info: UpdateState) => state(info);
+    const show = () => open();
+    ipcRenderer.on('updates:state', fn);
+    ipcRenderer.on('updates:open', show);
+    ipcRenderer.send('updates:ready');
     return () => {
-      ipcRenderer.removeListener('app:update-available', fn);
+      ipcRenderer.removeListener('updates:state', fn);
+      ipcRenderer.removeListener('updates:open', show);
     };
   },
 };

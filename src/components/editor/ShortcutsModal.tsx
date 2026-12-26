@@ -110,15 +110,15 @@ export const ShortcutsModal: React.FC<{
     },
     {
       keys: formatAccel(areaRecKey),
-      label: 'Area Resizer → Start Recording (resize box, hit Enter to record; press again to stop)',
+      label: 'Area Resizer → Start Recording (resize box, hit Enter to record)',
     },
     {
       keys: formatAccel(instantRecKey),
-      label: 'Instant Start / Stop Screen Recording (silent — NO Recording Bar popup!)',
+      label: 'Instant Start / Stop Screen Recording (compact timer and audio meters)',
     },
     {
       keys: formatAccel(recKey),
-      label: 'Show / Hide floating Recording Bar (or Stop active recording)',
+      label: 'Show or hide setup / expand or collapse live controls',
     },
     {
       keys: formatAccel(studioKey),
@@ -286,7 +286,7 @@ export const ShortcutsModal: React.FC<{
                     open the <strong className="text-slate-200">Area Resizer</strong> — drag edges, hit{' '}
                     <span className="font-mono text-slate-200">Enter</span> and recording starts immediately! Or press{' '}
                     <span className="font-mono text-ambercore-400">{formatAccel(instantRecKey).join('+')}</span> for
-                    zero-bar full-screen recording. Press again to stop.
+                    full-screen recording with a compact timer. Press again to stop.
                   </p>
                 </div>
               </div>

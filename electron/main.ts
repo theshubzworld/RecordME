@@ -18,6 +18,8 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import type { RecordingPayload, RecordingPhase } from '../shared/types';
+import { RecordingFiles, probeMedia } from './recordingFiles';
 import { TelemetryRecorder } from './telemetry';
 import { NativeWindowsRecorder, type NativeRecStartOptions } from './nativeRecorder';
 import {
@@ -37,6 +39,7 @@ import {
   cancelExportSession,
   copyFileToWindowsClipboard,
   finishExportSession,
+  hasActiveExports,
   remuxSeekableWebm,
   resolveFfmpegPath,
   runLocalWhisper,
@@ -70,7 +73,7 @@ import {
 } from './settings';
 import { WindowsNativeOcrEngine } from './ocr';
 import { WindowsBoundsDetector } from './windowBounds';
-import { checkForGitHubUpdate, isAllowedExternalReleaseUrl } from './updater';
+import { WindowsUpdates, cleanUpdateCache, isAllowedExternalReleaseUrl } from './updater';
 import type {
   AppSettings,
   DetectedWindowRect,
@@ -115,11 +118,74 @@ let teleprompterWindow: BrowserWindow | null = null;
 let countdownWindow: BrowserWindow | null = null;
 let snipWindow: BrowserWindow | null = null;
 let snipLoaded = false;
+let snipOrigin: {hadEditor:boolean; hadHud:boolean} | null = null;
+function restoreSnipOrigin() {
+  if (snipOrigin?.hadEditor) editorWindow?.restore();
+  if (snipOrigin?.hadHud) createHudWindow();
+  snipOrigin = null;
+}
 let shotToastWindow: BrowserWindow | null = null;
 let activeFrozenCapture: FrozenDisplayCapture | null = null;
 let snipMode: 'copy' | 'paint' | 'ocr' = 'copy';
+let phase: RecordingPhase = 'idle';
+let take: RecordingFiles | null = null;
+let finalizing = false;
+let hudReady = false;
+let hudReadyResolve: (() => void) | null = null;
+let cancelCountdown: (() => void) | null = null;
+
+async function leaveRecoveryFiles() {
+  if (finalizing) return;
+  const files = take;
+  await nativeRecorder.seal();
+  nativeRecorder.cleanup();
+  if (files) {
+    await files.seal().catch(() => {});
+    if (take === files) take = null;
+    if (fs.existsSync(files.marker) && fs.readdirSync(files.project.folderPath).length === 1) {
+      fs.unlinkSync(files.marker);
+      fs.rmdirSync(files.project.folderPath);
+    }
+  }
+}
+
+function showControls() {
+  const win = createHudWindow(false);
+  if (win.isMinimized()) win.restore();
+  win.showInactive();
+  win.setContentProtection(hudContentProtection);
+  win.webContents.send('recording:action', 'reveal');
+  win.moveTop();
+}
+
+function busy() {
+  return (phase !== 'idle' && phase !== 'error') || !!take || finalizing;
+}
+
 let isCurrentlyRecording = false;
 let isQuitting = false;
+let pendingInstaller: string | undefined;
+let openUpdatesOnReady = false;
+let updatesReady = false;
+const updates = new WindowsUpdates(state => {
+  if (editorWindow && !editorWindow.isDestroyed()) editorWindow.webContents.send('updates:state', state);
+  if (state.stage !== 'downloading' || !state.received) updateTrayMenu(isCurrentlyRecording);
+});
+
+function updateBlocked() {
+  if (busy() || waitingForHud || regionWindow || snipWindow?.isVisible()) return 'Finish capturing and saving before installing.';
+  if (hasActiveExports()) return 'Wait for your export to finish before installing.';
+  if (isQuitting || !editorWindow || editorWindow.isDestroyed()) return 'Reopen Studio to install.';
+}
+
+function showUpdates() {
+  const win = createEditorWindow();
+  openUpdatesOnReady = true;
+  if (updatesReady) {
+    openUpdatesOnReady = false;
+    win.webContents.send('updates:open');
+  }
+}
 let appSettings: AppSettings = DEFAULT_APP_SETTINGS;
 let hotkeyStatus: HotkeyStatus = {
   areaScreenshot: false,
@@ -214,11 +280,32 @@ function createHudWindow(showOnReady = true) {
       updateTrayMenu(isCurrentlyRecording);
     });
   }
+  hudReady = false;
+  hudWindow.webContents.on('render-process-gone', async () => {
+    hudReady = false;
+    cancelCountdown?.();
+    telemetry.stop();
+    showRegionRecordingBorder(null);
+    const wasBusy = busy();
+    const folder = take?.project.folderPath;
+    await leaveRecoveryFiles();
+    phase = 'idle';
+    isCurrentlyRecording = false;
+    updateTrayMenu(false);
+    hudWindow?.destroy();
+    if (wasBusy) dialog.showErrorBox('Recording interrupted', folder ? 'Check recording files in ' + folder : 'Please retry.');
+  });
   loadWindowRoute(hudWindow, 'hud');
 
+  hudWindow.on('hide', () => hudWindow?.webContents.send('recording:action','hide'));
+  hudWindow.on('minimize', () => {
+    if (busy()) showControls();
+    else hudWindow?.webContents.send('recording:action','hide');
+  });
   hudWindow.on('close', (e) => {
     if (!isQuitting) {
       e.preventDefault();
+      if (busy()) { hudWindow?.webContents.send('recording:action', 'toggle'); return; }
       hudWindow?.hide();
       updateTrayMenu(isCurrentlyRecording);
     }
@@ -235,6 +322,7 @@ function createHudWindow(showOnReady = true) {
 function createEditorWindow(projectPath?: string) {
   if (projectPath) {
     activeProjectPath = projectPath;
+    activeScreenshotPath = null;
   }
   if (editorWindow && !editorWindow.isDestroyed()) {
     if (editorWindow.isMinimized()) editorWindow.restore();
@@ -279,6 +367,17 @@ function createEditorWindow(projectPath?: string) {
     editorWindow.setAlwaysOnTop(false);
   });
 
+  updatesReady = false;
+  editorWindow.webContents.on('did-start-navigation', (_e, _url, sameDocument, mainFrame) => {
+    if (mainFrame && !sameDocument) updatesReady = false;
+  });
+  editorWindow.webContents.on('will-prevent-unload', () => {
+    if (pendingInstaller) {
+      pendingInstaller = undefined;
+      isQuitting = false;
+      updates.defer('Save your changes before installing.');
+    }
+  });
   loadWindowRoute(editorWindow, 'editor');
   editorWindow.on('close', (e) => {
     if (!isQuitting && appSettings.minimizeToTrayOnClose) {
@@ -293,6 +392,7 @@ function createEditorWindow(projectPath?: string) {
 }
 
 function openScreenshotInEditor(folderPath: string) {
+  activeProjectPath = null;
   activeScreenshotPath = folderPath;
   if (editorWindow && !editorWindow.isDestroyed()) {
     if (editorWindow.isMinimized()) editorWindow.restore();
@@ -316,7 +416,7 @@ async function hideRecodmeForCleanShot(hideEditor = true): Promise<{ hadEditor: 
   );
   const hadHud = Boolean(hudWindow && !hudWindow.isDestroyed() && hudWindow.isVisible());
   if (hadEditor) editorWindow?.minimize();
-  if (hadHud) hudWindow?.hide();
+    if (hadHud && !busy()) hudWindow?.hide();
   if (hadEditor || hadHud) {
     await new Promise((r) => setTimeout(r, 130));
   }
@@ -374,6 +474,7 @@ function showShotToast(payload: {
   width: number;
   height: number;
   thumbDataUrl: string;
+  ocrCopied?: boolean;
   ocrText?: string;
   ocrMs?: number;
 }) {
@@ -428,53 +529,52 @@ function formatAcceleratorLabel(acc: string): string {
 }
 
 function toggleRecordingHud() {
-  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
-    hudWindow.webContents.send('recording:stop-from-tray');
+  if (busy()) {
+    if (!hudWindow?.isVisible()) showControls();
+    else hudWindow.webContents.send('recording:action', 'toggle');
     return;
   }
   if (hudWindow && !hudWindow.isDestroyed() && hudWindow.isVisible()) {
     hudWindow.hide();
-    updateTrayMenu(isCurrentlyRecording);
-  } else {
-    createHudWindow(true);
-  }
+    updateTrayMenu(false);
+  } else createHudWindow(true);
 }
 
-async function ensureHiddenHudReady(): Promise<BrowserWindow | null> {
-  // Ensure hidden recorder engine exists without EVER showing the floating Recording Bar
-  const existed = Boolean(hudWindow && !hudWindow.isDestroyed());
+let waitingForHud = false;
+async function requestRecording(region?: RegionRect) {
+  if (waitingForHud || busy()) return;
+  waitingForHud = true;
   const win = createHudWindow(false);
-  if (!existed || win.webContents.isLoading()) {
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      win.webContents.once('did-finish-load', () => setTimeout(done, 220));
-      setTimeout(done, 2500);
-    });
+  try {
+    if (!hudReady) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 6000);
+        hudReadyResolve = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+    if (win.isDestroyed() || busy()) return;
+    if (!hudReady) {
+      dialog.showErrorBox('Recordme', 'Recording controls did not load. Reopen Recordme to retry.');
+      return;
+    }
+    win.webContents.send('recording:instant-start', region ? {region} : undefined);
+  } finally {
+    hudReadyResolve = null;
+    waitingForHud = false;
   }
-  return win && !win.isDestroyed() ? win : null;
 }
 
 async function toggleInstantRecording() {
-  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
-    hudWindow.webContents.send('recording:stop-from-tray');
+  if (busy()) {
+    if (phase === 'recording' || phase === 'paused') hudWindow?.webContents.send('recording:stop-from-tray');
+    else showControls();
     return;
   }
-  const win = await ensureHiddenHudReady();
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('recording:instant-start');
-  }
+  await requestRecording();
 }
 
 async function triggerAreaRecordingResizer(displayId?: number, minimizeEditor = false) {
-  if (isCurrentlyRecording && hudWindow && !hudWindow.isDestroyed()) {
-    hudWindow.webContents.send('recording:stop-from-tray');
-    return;
-  }
+  if (busy()) { showControls(); return; }
   if (regionWindow && !regionWindow.isDestroyed() && regionSelectorPurpose === 'record-now') {
     regionWindow.close();
     regionWindow = null;
@@ -557,12 +657,13 @@ async function triggerAreaScreenshot(
 ) {
   try {
     snipMode = mode;
+    snipOrigin = null;
     if (shotToastWindow && !shotToastWindow.isDestroyed()) {
       shotToastWindow.close();
       shotToastWindow = null;
     }
     if (hideEditor) {
-      await hideRecodmeForCleanShot(true);
+      snipOrigin = await hideRecodmeForCleanShot(true);
     }
     // 1. Freeze the display into RAM + enumerate visible Win32 window bounds in parallel (zero extra latency!)
     const displays = screen.getAllDisplays();
@@ -593,7 +694,8 @@ async function triggerAreaScreenshot(
       windows: detectedWindows,
     });
   } catch (err) {
-    console.error('[Recodme] ShareX-style area capture failed:', err);
+    restoreSnipOrigin();
+    dialog.showErrorBox('Area capture failed', String(err));
   }
 }
 
@@ -818,11 +920,14 @@ function showRegionRecordingBorder(region: RegionRect | null) {
 
 function toggleTeleprompterWindow() {
   if (teleprompterWindow && !teleprompterWindow.isDestroyed()) {
-    teleprompterWindow.close();
-    teleprompterWindow = null;
-    return false;
+    if (teleprompterWindow.isVisible()) {
+      teleprompterWindow.hide();
+      return false;
+    }
+    teleprompterWindow.show();
+    return true;
   }
-  const work = screen.getPrimaryDisplay().workArea;
+  const work = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   const width = 460;
   const height = 220;
   teleprompterWindow = new BrowserWindow({
@@ -845,15 +950,18 @@ function toggleTeleprompterWindow() {
   teleprompterWindow.setAlwaysOnTop(true, 'screen-saver');
   teleprompterWindow.setContentProtection(true); // Always hidden from screen capture!
   loadWindowRoute(teleprompterWindow, 'teleprompter');
+  teleprompterWindow.on('close',event=>{
+    if (!isQuitting) { event.preventDefault(); teleprompterWindow?.hide(); }
+  });
   teleprompterWindow.on('closed', () => {
     teleprompterWindow = null;
   });
   return true;
 }
 
-async function runCountdownOverlay(seconds: number): Promise<boolean> {
+async function runCountdownOverlay(seconds: number, displayId?: number): Promise<boolean> {
   if (seconds <= 0) return true;
-  const work = screen.getPrimaryDisplay().workArea;
+  const work = (screen.getAllDisplays().find(d => d.id === displayId) || screen.getPrimaryDisplay()).workArea;
   const size = 240;
   countdownWindow = new BrowserWindow({
     width: size,
@@ -876,23 +984,29 @@ async function runCountdownOverlay(seconds: number): Promise<boolean> {
   countdownWindow.setIgnoreMouseEvents(true);
   countdownWindow.setAlwaysOnTop(true, 'screen-saver');
   countdownWindow.setContentProtection(true);
-  loadWindowRoute(countdownWindow, 'countdown');
-
-  await new Promise<void>((resolve) => {
-    countdownWindow?.webContents.once('did-finish-load', () => resolve());
-  });
-
-  for (let n = seconds; n >= 1; n--) {
-    if (!countdownWindow || countdownWindow.isDestroyed()) return false;
-    countdownWindow.webContents.send('countdown:tick', n);
-    await new Promise((r) => setTimeout(r, 920));
+  const win = countdownWindow;
+  let cancelled = false;
+  let interrupt!: () => void;
+  const interrupted = new Promise<void>(resolve => { interrupt = resolve; });
+  cancelCountdown = () => { cancelled = true; interrupt(); };
+  win.once('closed', cancelCountdown);
+  let esc = false;
+  try { esc = globalShortcut.register('Escape', cancelCountdown); } catch { /* HUD Cancel remains available */ }
+  try {
+    const ready = new Promise<void>(resolve => win.webContents.once('did-finish-load', () => resolve()));
+    loadWindowRoute(win, 'countdown', {seconds: String(seconds)});
+    await Promise.race([ready, interrupted, new Promise<void>((_,reject) => setTimeout(() => reject(new Error('Countdown unavailable')), 5000))]);
+    for (let n = seconds; n >= 1 && !cancelled; n--) {
+      win.webContents.send('countdown:tick', n);
+      await Promise.race([interrupted, new Promise(r => setTimeout(r, 1000))]);
+    }
+    return !cancelled;
+  } finally {
+    if (esc) globalShortcut.unregister('Escape');
+    cancelCountdown = null;
+    if (!win.isDestroyed()) win.close();
+    countdownWindow = null;
   }
-
-  if (countdownWindow && !countdownWindow.isDestroyed()) {
-    countdownWindow.close();
-  }
-  countdownWindow = null;
-  return true;
 }
 
 function setupTray() {
@@ -901,8 +1015,8 @@ function setupTray() {
   tray.setToolTip('Recordme — Click for Area Screenshot • Right-click for Menu');
   updateTrayMenu(false);
   tray.on('click', () => {
-    if (isCurrentlyRecording) {
-      void toggleInstantRecording();
+    if (busy()) {
+      showControls();
       return;
     }
     if (appSettings.trayClickAction === 'area-record') {
@@ -923,20 +1037,17 @@ function updateTrayMenu(isRecording: boolean) {
   if (!tray) return;
   const h = appSettings.hotkeys;
   const hudVisible = Boolean(hudWindow && !hudWindow.isDestroyed() && hudWindow.isVisible());
-  tray.setToolTip(
-    isRecording
-      ? `● Recordme — Recording… (${formatAcceleratorLabel(h.instantRecord)} or click tray to Stop)`
-      : 'Recordme — Click for Area Screenshot • Right-click for Menu'
-  );
+  const idleAction = { 'area-record':'Choose recording area', 'instant-record':'Record screen', 'toggle-hud':'Toggle controls', 'open-studio':'Open Studio', 'area-screenshot':'Area screenshot' }[appSettings.trayClickAction];
+  tray.setToolTip(busy() ? 'Recordme • ' + phase + ' • Click for controls' : 'Recordme • ' + idleAction + ' • Right-click for menu');
   const menu = Menu.buildFromTemplate([
-    { label: isRecording ? '● Recordme — Recording Active' : 'Recordme — Background Capture Active', enabled: false },
+    { label: busy() ? 'Recordme • ' + phase : 'Recordme • Ready', enabled: false },
     { type: 'separator' as const },
-    ...(isRecording
+    ...(busy()
       ? [
-          {
-            label: `Stop Recording (${formatAcceleratorLabel(h.areaRecord)} / ${formatAcceleratorLabel(h.instantRecord)})`,
-            click: () => hudWindow?.webContents.send('recording:stop-from-tray'),
-          },
+          { label: 'Show recording controls', click: showControls },
+          { label: `Stop Recording (${formatAcceleratorLabel(h.instantRecord)})`,
+            enabled: phase === 'recording' || phase === 'paused',
+            click: () => hudWindow?.webContents.send('recording:stop-from-tray') },
         ]
       : [
           {
@@ -946,7 +1057,7 @@ function updateTrayMenu(isRecording: boolean) {
             },
           },
           {
-            label: `Instant Record Screen — No Bar (${formatAcceleratorLabel(h.instantRecord)})`,
+            label: `Instant Record Screen (${formatAcceleratorLabel(h.instantRecord)})`,
             click: () => {
               void toggleInstantRecording();
             },
@@ -985,6 +1096,11 @@ function updateTrayMenu(isRecording: boolean) {
       click: () => openSettingsInEditor(),
     },
     {
+      label: updates.state.stage === 'ready' ? 'Install Downloaded Update…'
+        : updates.state.stage === 'downloading' ? 'View Update Download…' : 'Check for Updates…',
+      click: showUpdates,
+    },
+    {
       label: 'Start with Windows',
       type: 'checkbox' as const,
       checked: appSettings.launchAtLogin,
@@ -997,6 +1113,7 @@ function updateTrayMenu(isRecording: boolean) {
     { type: 'separator' as const },
     {
       label: 'Quit Recordme',
+      enabled: !busy(),
       click: () => {
         isQuitting = true;
         app.quit();
@@ -1088,6 +1205,23 @@ function registerMediaProtocol() {
 }
 
 function registerIpc() {
+  ipcMain.on('edit:flush', (event, kind, data) => {
+    try {
+      if (!data?.folderPath || !fs.existsSync(data.folderPath)) throw new Error('Missing folder');
+      if (kind === 'project') saveProject(data);
+      else if (kind === 'shot') saveScreenshot(data);
+      else throw new Error('Unknown edit');
+      event.returnValue = true;
+    } catch { event.returnValue = false; }
+  });
+  ipcMain.handle('screenshot:preview', (_e,file) => loadScreenshot(file));
+  ipcMain.handle('recording:unfinished', () => {
+    const root = getProjectsRoot();
+    return fs.readdirSync(root, {withFileTypes:true})
+      .filter(d => d.isDirectory() && d.name.endsWith('.recodme'))
+      .map(d => path.join(root,d.name))
+      .filter(dir => dir !== take?.project.folderPath && fs.existsSync(path.join(dir, 'recording-in-progress.json')));
+  });
   ipcMain.on('hud:move-by', (_e, dx: number, dy: number) => {
     if (!hudWindow || hudWindow.isDestroyed()) return;
     if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
@@ -1105,6 +1239,7 @@ function registerIpc() {
   });
 
   ipcMain.on('hud:close', () => {
+    if (busy()) return;
     // Always hide the floating recorder HUD cleanly back to System Tray (never quits the background daemon!)
     if (hudWindow && !hudWindow.isDestroyed()) {
       hudWindow.hide();
@@ -1120,6 +1255,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('window:show-hud', () => {
+    if (busy()) { showControls(); return true; }
     createHudWindow(true);
     if (editorWindow && !editorWindow.isDestroyed()) {
       editorWindow.minimize();
@@ -1188,17 +1324,38 @@ function registerIpc() {
       if (!region) return;
       // Wait for transparent resizer overlay to completely disappear from DWM before frame 1 is grabbed
       await new Promise((r) => setTimeout(r, 160));
-      const win = await ensureHiddenHudReady();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('recording:instant-start', { region });
-      }
+      await requestRecording(region);
       return;
     }
     hudWindow?.webContents.send('region:selected', region);
   });
 
   ipcMain.handle('window:toggle-teleprompter', () => toggleTeleprompterWindow());
-  ipcMain.handle('window:run-countdown', (_e, seconds: number) => runCountdownOverlay(seconds));
+  ipcMain.handle('window:run-countdown', (_e, seconds: number, displayId?: number) => runCountdownOverlay(seconds, displayId));
+  ipcMain.on('countdown:cancel', () => cancelCountdown?.());
+  ipcMain.on('hud:ready', (e) => {
+    if (e.sender !== hudWindow?.webContents) return;
+    hudReady = true;
+    hudReadyResolve?.();
+  });
+  ipcMain.on('recording:phase', (e, next: RecordingPhase) => {
+    if (!hudWindow || e.sender !== hudWindow.webContents) return;
+    phase = next;
+    isCurrentlyRecording = next === 'recording' || next === 'paused';
+    if (next === 'preparing') {
+      editorWindow?.webContents.send('recording:action','prepare');
+      if (editorWindow?.isVisible()) editorWindow.minimize();
+    }
+    if (next !== 'idle') {
+      if (hudWindow.isMinimized()) hudWindow.restore();
+      hudWindow.showInactive();
+      hudWindow.setContentProtection(hudContentProtection);
+      hudWindow.moveTop();
+    }
+    if (next === 'saving' || next === 'error' || next === 'idle') showRegionRecordingBorder(null);
+    if (regionBorderWindow) regionBorderWindow.webContents.insertCSS('body{border-color:' + (next === 'paused' ? '#facc15' : '#ef4444') + '!important}');
+    updateTrayMenu(isCurrentlyRecording);
+  });
 
   ipcMain.on('editor:window-action', (_e, action: 'minimize' | 'maximize' | 'close') => {
     if (!editorWindow || editorWindow.isDestroyed()) return;
@@ -1214,20 +1371,6 @@ function registerIpc() {
         isQuitting = true;
         app.quit();
       }
-    }
-  });
-
-  ipcMain.on('tray:set-recording', (_e, isRecording: boolean) => {
-    isCurrentlyRecording = Boolean(isRecording);
-    updateTrayMenu(isCurrentlyRecording);
-    if (hudWindow && !hudWindow.isDestroyed()) {
-      hudWindow.setContentProtection(hudContentProtection);
-    }
-    if (isRecording && editorWindow && !editorWindow.isDestroyed() && editorWindow.isVisible()) {
-      editorWindow.minimize();
-    }
-    if (!isRecording) {
-      showRegionRecordingBorder(null);
     }
   });
 
@@ -1299,176 +1442,136 @@ function registerIpc() {
   });
   ipcMain.handle('telemetry:stop', () => telemetry.stop());
 
-  ipcMain.handle('native-rec:start', (_e, opts: NativeRecStartOptions) => nativeRecorder.start(opts));
+  ipcMain.handle('recording:begin', () => {
+    if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
+    if (take || finalizing) throw new Error('A recording is already open');
+    const space = fs.statfsSync(getProjectsRoot());
+    if (space.bavail * space.bsize < 128 * 1024 * 1024) throw new Error('Less than 128 MB free in Projects. Free space before recording.');
+    take = new RecordingFiles(createProjectFolder());
+    return take.project.folderPath;
+  });
+  ipcMain.handle('recording:write', (_e, track, bytes) => {
+    if (!take) throw new Error('No open recording');
+    return take.append(track, bytes);
+  });
+  ipcMain.handle('recording:seal-video', () => nativeRecorder.seal());
+  ipcMain.handle('recording:frames', () => nativeRecorder.confirmFrames());
+  ipcMain.handle('recording:health', () => nativeRecorder.health());
+  ipcMain.handle('recording:abandon', () => leaveRecoveryFiles());
+  ipcMain.handle('native-rec:start', (_e, opts: NativeRecStartOptions) => {
+    if (!take || finalizing) throw new Error('No open recording');
+    return nativeRecorder.start(opts, take.project.folderPath);
+  });
   ipcMain.handle('native-rec:pause', () => nativeRecorder.pause());
   ipcMain.handle('native-rec:resume', () => nativeRecorder.resume());
-  ipcMain.handle('native-rec:stop-to-project', async (_e, payload) => {
-    const { id, folderPath, title } = createProjectFolder(payload.name);
-    const rawVideoFile = path.join(folderPath, 'screen-video-only.mp4');
-    const screenFile = path.join(folderPath, 'screen.mp4');
-    const stopRes = await nativeRecorder.stop(rawVideoFile);
-    if (!stopRes.ok || !fs.existsSync(rawVideoFile)) {
-      throw new Error(stopRes.error || 'Native cursor-free recording failed to finalize');
-    }
-
-    // If system audio loopback was captured in parallel, mux it cleanly into screen.mp4 with exact A/V sync offset
-    const audioOffsetMs =
-      typeof payload.audioOffsetMs === 'number' && Number.isFinite(payload.audioOffsetMs)
-        ? Math.max(0, Math.min(3000, Math.round(payload.audioOffsetMs)))
-        : 0;
-
-    if (payload.systemAudioBuffer && payload.systemAudioBuffer.byteLength > 64) {
-      const sysWebm = path.join(folderPath, 'system.webm');
-      fs.writeFileSync(sysWebm, Buffer.from(payload.systemAudioBuffer));
-      const offsetArgs = audioOffsetMs > 25 ? ['-itsoffset', (audioOffsetMs / 1000).toFixed(3)] : [];
-      const muxArgs = [
-        '-y', '-hide_banner', '-loglevel', 'error',
-        '-fflags', '+genpts',
-        '-i', rawVideoFile,
-        ...offsetArgs,
-        '-i', sysWebm,
-        '-map', '0:v:0',
-        '-map', '1:a:0',
-        '-c:v', 'copy',
-        '-c:a', 'aac',
-        '-b:a', '192k',
-        '-ar', '48000',
-        '-af', 'aresample=async=1:first_pts=0',
-        '-movflags', '+faststart',
-        screenFile,
-      ];
-      try {
-        await execFileAsync(resolveFfmpegPath(), muxArgs);
-        fs.rmSync(rawVideoFile, { force: true });
-        fs.rmSync(sysWebm, { force: true });
-      } catch (muxErr) {
-        console.error('[Recordme] Primary system-audio mux failed, retrying leniently:', muxErr);
-        try {
-          await execFileAsync(resolveFfmpegPath(), [
-            '-y', '-hide_banner', '-loglevel', 'error',
-            '-err_detect', 'ignore_err',
-            '-i', rawVideoFile,
-            ...offsetArgs,
-            '-i', sysWebm,
-            '-map', '0:v:0',
-            '-map', '1:a:0',
-            '-c:v', 'copy',
-            '-c:a', 'aac',
-            '-b:a', '160k',
-            '-movflags', '+faststart',
-            screenFile,
-          ]);
-          fs.rmSync(rawVideoFile, { force: true });
-          fs.rmSync(sysWebm, { force: true });
-        } catch (retryErr) {
-          console.error('[Recordme] System-audio mux fallback failed:', retryErr);
-          fs.renameSync(rawVideoFile, screenFile);
-          fs.rmSync(sysWebm, { force: true });
+  async function finishTake(payload: RecordingPayload, native: boolean) {
+    const files = take;
+    if (!files || finalizing) throw new Error('No open recording');
+    finalizing = true;
+    try {
+      await nativeRecorder.seal();
+      await files.seal();
+      const { id, folderPath, title } = files.project;
+      const warnings = [...payload.warnings];
+      const audioOffsetMs = Math.max(0, Math.min(3000, Math.round(payload.audioOffsetMs || 0)));
+      const screenFile = native ? path.join(folderPath, 'screen.mp4') : files.file('screen');
+      const sysWebm = files.file('system');
+      const rawVideoFile = path.join(folderPath, 'screen-video-only.mp4');
+      const hasData = (file: string) => fs.existsSync(file) && fs.statSync(file).size > 64;
+      fs.writeFileSync(path.join(folderPath, 'telemetry.json'), JSON.stringify(payload.telemetry));
+      if (native) {
+        const result = await nativeRecorder.stop(rawVideoFile);
+        if (!result.ok) throw new Error(result.error || 'Could not finalize video');
+        const raw = await probeMedia(rawVideoFile);
+        if (!raw.video) throw new Error('Missing captured video');
+        let merged = false;
+        if (hasData(sysWebm)) {
+          const offset = audioOffsetMs > 25 ? ['-itsoffset', (audioOffsetMs / 1000).toFixed(3)] : [];
+          for (const retry of [false, true]) {
+            try {
+              await execFileAsync(resolveFfmpegPath(), [
+                '-y', '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts',
+                '-i', rawVideoFile, ...offset, ...(retry ? ['-err_detect', 'ignore_err'] : []),
+                '-i', sysWebm, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
+                '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-af', 'aresample=async=1:first_pts=0',
+                '-movflags', '+faststart', screenFile,
+              ]);
+              const output = await probeMedia(screenFile);
+              if (!output.video || !output.audio || output.durationMs < raw.durationMs - 100 ||
+                  Number(output.audio.duration || 0) * 1000 < raw.durationMs - 750) {
+                throw new Error('Incomplete system audio merge');
+              }
+              await execFileAsync(resolveFfmpegPath(), ['-v','error','-xerror','-i',screenFile,
+                '-map','0:v:0','-map','0:a:0','-t','0.15','-f','null','-']);
+              merged = true;
+              break;
+            } catch (err) {
+              console.error('[Recordme] Could not verify merged streams', err);
+            }
+          }
+          if (!merged) warnings.push('System audio merge failed. Original system.webm is in the project folder.');
         }
+        if (!merged) fs.renameSync(rawVideoFile, screenFile);
+      } else {
+        await remuxSeekableWebm(screenFile);
       }
-    } else {
-      fs.renameSync(rawVideoFile, screenFile);
-    }
-
-    let micFile: string | null = null;
-    if (payload.micBuffer && payload.micBuffer.byteLength > 64) {
-      micFile = path.join(folderPath, 'mic.webm');
-      fs.writeFileSync(micFile, Buffer.from(payload.micBuffer));
-      if (audioOffsetMs > 25) {
+      const screenInfo = await probeMedia(screenFile);
+      if (!screenInfo.video) throw new Error('Video track missing. Original files retained.');
+      if (payload.requested.system && !screenInfo.audio && !hasData(sysWebm)) warnings.push('No system audio was saved.');
+      const verifyTrack = async (track: 'mic' | 'webcam') => {
+        const file = files.file(track);
+        if (hasData(file)) {
+          try {
+            await remuxSeekableWebm(file);
+            const info = await probeMedia(file);
+            if (track === 'mic' ? info.audio : info.video) {
+              if (info.durationMs && info.durationMs + 750 < screenInfo.durationMs) warnings.push(track + ' ends early.');
+              return file;
+            }
+          } catch { /* preserve unreadable data */ }
+        }
+        if (payload.requested[track]) warnings.push('Missing or unreadable ' + track + ' track.');
+        return null;
+      };
+      const micFile = await verifyTrack('mic');
+      if (micFile && audioOffsetMs > 25) {
         const syncedMic = path.join(folderPath, 'mic-sync.webm');
         try {
           await execFileAsync(resolveFfmpegPath(), [
-            '-y', '-hide_banner', '-loglevel', 'error',
-            '-i', micFile,
-            '-af', `adelay=${audioOffsetMs}:all=1`,
-            '-c:a', 'libopus',
-            '-b:a', '128k',
-            syncedMic,
+            '-y', '-hide_banner', '-loglevel', 'error', '-i', micFile,
+            '-af', `adelay=${audioOffsetMs}:all=1`, '-c:a', 'libopus', '-b:a', '128k', syncedMic,
           ]);
-          fs.rmSync(micFile, { force: true });
+          if (!(await probeMedia(syncedMic)).audio) throw new Error('No mic audio');
           fs.renameSync(syncedMic, micFile);
-        } catch {
-          await remuxSeekableWebm(micFile);
-        }
-      } else {
-        await remuxSeekableWebm(micFile);
+        } catch { warnings.push('Mic alignment failed. Kept the original mic track.'); }
       }
+      const webcamFile = await verifyTrack('webcam');
+      const project = buildNewProject({
+        id, name: title, folderPath, screenFile, micFile, webcamFile,
+        durationMs: screenInfo.durationMs || payload.durationMs,
+        width: screenInfo.video.width || payload.width,
+        height: screenInfo.video.height || payload.height,
+        telemetry: payload.telemetry, embeddedOsCursor: !native,
+      });
+      project.media.hasSystemAudio = Boolean(screenInfo.audio);
+      project.media.captureWarnings = [...new Set(warnings)];
+      saveProject(project);
+      activeProjectPath = folderPath;
+      if (native && screenInfo.audio) {
+        for (const file of [rawVideoFile, sysWebm]) {
+          try { fs.unlinkSync(file); } catch { /* keep any locked copy */ }
+        }
+      }
+      files.finish();
+      return project;
+    } finally {
+      nativeRecorder.cleanup();
+      take = null;
+      finalizing = false;
     }
-
-    let webcamFile: string | null = null;
-    if (payload.webcamBuffer) {
-      webcamFile = path.join(folderPath, 'webcam.webm');
-      fs.writeFileSync(webcamFile, Buffer.from(payload.webcamBuffer));
-      await remuxSeekableWebm(webcamFile);
-    }
-
-    fs.writeFileSync(
-      path.join(folderPath, 'telemetry.json'),
-      JSON.stringify(payload.telemetry, null, 2),
-      'utf-8'
-    );
-
-    const project = buildNewProject({
-      id,
-      name: title,
-      folderPath,
-      screenFile,
-      micFile,
-      webcamFile,
-      durationMs: payload.durationMs,
-      width: payload.width,
-      height: payload.height,
-      telemetry: payload.telemetry,
-      embeddedOsCursor: false,
-    });
-    saveProject(project);
-    activeProjectPath = folderPath;
-    return project;
-  });
-
-  ipcMain.handle('project:create-from-recording', async (_e, payload) => {
-    const { id, folderPath, title } = createProjectFolder(payload.name);
-    const screenFile = path.join(folderPath, 'screen.webm');
-    fs.writeFileSync(screenFile, Buffer.from(payload.screenBuffer));
-    await remuxSeekableWebm(screenFile);
-
-    let micFile: string | null = null;
-    if (payload.micBuffer) {
-      micFile = path.join(folderPath, 'mic.webm');
-      fs.writeFileSync(micFile, Buffer.from(payload.micBuffer));
-      await remuxSeekableWebm(micFile);
-    }
-
-    let webcamFile: string | null = null;
-    if (payload.webcamBuffer) {
-      webcamFile = path.join(folderPath, 'webcam.webm');
-      fs.writeFileSync(webcamFile, Buffer.from(payload.webcamBuffer));
-      await remuxSeekableWebm(webcamFile);
-    }
-
-    fs.writeFileSync(
-      path.join(folderPath, 'telemetry.json'),
-      JSON.stringify(payload.telemetry, null, 2),
-      'utf-8'
-    );
-
-    const project = buildNewProject({
-      id,
-      name: title,
-      folderPath,
-      screenFile,
-      micFile,
-      webcamFile,
-      durationMs: payload.durationMs,
-      width: payload.width,
-      height: payload.height,
-      telemetry: payload.telemetry,
-      embeddedOsCursor: Boolean(payload.embeddedOsCursor),
-    });
-    saveProject(project);
-    activeProjectPath = folderPath;
-    return project;
-  });
+  }
+  ipcMain.handle('native-rec:stop-to-project', (_e, payload) => finishTake(payload, true));
+  ipcMain.handle('project:create-from-recording', (_e, payload) => finishTake(payload, false));
 
   ipcMain.handle('project:import-video', async () => {
     const res = await dialog.showOpenDialog({
@@ -1479,6 +1582,9 @@ function registerIpc() {
     if (res.canceled || res.filePaths.length === 0) return null;
     const srcPath = res.filePaths[0];
     const baseName = path.basename(srcPath, path.extname(srcPath));
+    const meta = await probeMedia(srcPath);
+    if (!meta.video || !meta.durationMs) throw new Error('Could not read video dimensions or duration');
+    const width = meta.video.width || 1920, height = meta.video.height || 1080;
     const { id, folderPath, title } = createProjectFolder(baseName);
     const destFile = path.join(folderPath, `source${path.extname(srcPath)}`);
     fs.copyFileSync(srcPath, destFile);
@@ -1489,11 +1595,10 @@ function registerIpc() {
       screenFile: destFile,
       micFile: null,
       webcamFile: null,
-      durationMs: 10000,
-      width: 1920,
-      height: 1080,
-      telemetry: { version: 1, width: 1920, height: 1080, fps: 60, durationMs: 10000, cursor: [], clicks: [], keys: [] },
+      durationMs: meta.durationMs, width, height, embeddedOsCursor: true,
+      telemetry: { version: 1, width, height, fps: 60, durationMs: meta.durationMs, cursor: [], clicks: [], keys: [] },
     });
+    project.media.hasSystemAudio = Boolean(meta.audio);
     saveProject(project);
     activeProjectPath = folderPath;
     return project;
@@ -1507,7 +1612,7 @@ function registerIpc() {
   ipcMain.handle('project:save', (_e, project: RecodmeProject) => {
     // Guard: never resurrect a folder that was intentionally deleted!
     if (!project?.folderPath || !fs.existsSync(project.folderPath)) {
-      return project;
+      throw new Error('Project folder no longer exists');
     }
     return saveProject(project);
   });
@@ -1611,6 +1716,7 @@ function registerIpc() {
 
   ipcMain.handle('export:get-dir', () => getExportsRoot());
   ipcMain.handle('export:start', (_e, opts) => {
+    if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
     const exportsDir = getExportsRoot();
     const outputPath = path.join(exportsDir, opts.fileName);
     const { sessionId } = startFrameExportSession({
@@ -1646,13 +1752,16 @@ function registerIpc() {
   // =========================================================================
   ipcMain.on('snip:ready', () => {
     if (!snipWindow || snipWindow.isDestroyed()) return;
+    if (activeFrozenCapture) snipWindow.setBounds(activeFrozenCapture.display.bounds);
     snipWindow.show();
+    if (activeFrozenCapture) snipWindow.setBounds(activeFrozenCapture.display.bounds);
     snipWindow.focus();
     snipWindow.setAlwaysOnTop(true, 'screen-saver');
     snipWindow.moveTop();
   });
 
   ipcMain.on('snip:cancel', () => {
+    restoreSnipOrigin();
     activeFrozenCapture = null;
     if (snipWindow && !snipWindow.isDestroyed()) {
       snipWindow.hide();
@@ -1691,6 +1800,7 @@ function registerIpc() {
             width,
             height,
             thumbDataUrl,
+            ocrCopied: Boolean(res.ok && res.text.trim()),
             ocrText: res.ok ? res.text : res.error || 'No text detected',
             ocrMs: res.elapsedMs,
           });
@@ -1826,7 +1936,7 @@ function registerIpc() {
     return loadScreenshot(folderPath);
   });
   ipcMain.handle('screenshot:save', (_e, shot: ScreenshotProject) => {
-    if (!shot?.folderPath || !fs.existsSync(shot.folderPath)) return shot;
+    if (!shot?.folderPath || !fs.existsSync(shot.folderPath)) throw new Error('Screenshot no longer exists');
     return saveScreenshot(shot);
   });
   ipcMain.handle('screenshot:delete', async (_e, folderPath: string) => {
@@ -1955,7 +2065,26 @@ function registerIpc() {
 
   // App Version & In-App GitHub Releases Update Checker
   ipcMain.handle('app:get-version', () => app.getVersion());
-  ipcMain.handle('app:check-updates', (_e, force?: boolean) => checkForGitHubUpdate(Boolean(force)));
+  ipcMain.on('updates:ready', e => {
+    if (e.sender !== editorWindow?.webContents) return;
+    updatesReady = true;
+    e.sender.send('updates:state', updates.state);
+    if (openUpdatesOnReady) {
+      openUpdatesOnReady = false;
+      e.sender.send('updates:open');
+    }
+  });
+  ipcMain.handle('updates:action', async (e, action: string) => {
+    if (e.sender !== editorWindow?.webContents || e.senderFrame !== e.sender.mainFrame) return;
+    if (action === 'check') return updates.check();
+    if (action === 'download') return updates.download();
+    if (action === 'cancel') return updates.cancel();
+    if (action !== 'install' || pendingInstaller) return;
+    const installer = await updates.prepareInstall(updateBlocked);
+    if (!installer) return;
+    pendingInstaller = installer;
+    app.quit();
+  });
   ipcMain.handle('app:open-release-url', async (_e, url: string) => {
     if (typeof url === 'string' && isAllowedExternalReleaseUrl(url)) {
       await shell.openExternal(url);
@@ -1971,6 +2100,7 @@ if (!gotSingleLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
+    if (busy()) { showControls(); return; }
     createEditorWindow();
   });
 
@@ -1995,13 +2125,9 @@ if (!gotSingleLock) {
     windowBoundsDetector.warmup();
     applyGlobalHotkeys();
 
-    // Silent background GitHub release check (notifies Studio header gently if a newer version is live)
+    try { cleanUpdateCache(); } catch { /* A previous installer can still be open. */ }
     setTimeout(() => {
-      void checkForGitHubUpdate(false).then((res) => {
-        if (res.ok && res.hasUpdate && editorWindow && !editorWindow.isDestroyed()) {
-          editorWindow.webContents.send('app:update-available', res);
-        }
-      });
+      if (updates.state.stage === 'idle') void updates.check();
     }, 5000);
 
     console.log(
@@ -2011,12 +2137,39 @@ if (!gotSingleLock) {
   });
 }
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
+  if (busy()) {
+    event.preventDefault();
+    pendingInstaller = undefined;
+    updates.defer('Finish recording before installing.');
+    isQuitting = false;
+    showControls();
+    return;
+  }
   isQuitting = true;
 });
 
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
   globalShortcut.unregisterAll();
+  // Only hand off to Windows once every window has accepted shutdown and saved.
+  if (pendingInstaller) {
+    event.preventDefault();
+    const installer = pendingInstaller;
+    pendingInstaller = undefined;
+    void shell.openPath(installer).catch(() => 'Windows could not open the installer.').then(error => {
+      if (error) {
+        isQuitting = false;
+        updates.defer(error);
+        applyGlobalHotkeys();
+        showUpdates();
+      } else {
+        ocrEngine.dispose();
+        windowBoundsDetector.dispose();
+        app.exit(0);
+      }
+    });
+    return;
+  }
   ocrEngine.dispose();
   windowBoundsDetector.dispose();
 });

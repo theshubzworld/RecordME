@@ -45,6 +45,15 @@ app.whenReady().then(async () => {
     JSON.stringify(darkRect)
   );
 
+  for (const width of [900,776,760]) {
+    win.setContentSize(width,124);
+    await sleep(120);
+    const margins = await win.webContents.executeJavaScript(`(() => {
+      const r=document.querySelector('[data-hud-dock]').getBoundingClientRect();
+      return [r.left,innerWidth-r.right];
+    })()`);
+    check('Narrow bar '+width+' keeps side margins', margins.every(m=>m>24),JSON.stringify(margins));
+  }
   console.log(failures === 0 ? 'ALL HUD BAR CHECKS PASSED' : `HUD BAR CHECKS FAILED: ${failures}`);
   app.exit(failures === 0 ? 0 : 1);
 });

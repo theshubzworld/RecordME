@@ -25,14 +25,38 @@ export class NativeWindowsRecorder {
   private paused = false;
   private stderrBuf = '';
 
-  async start(opts: NativeRecStartOptions): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> {
-    this.cleanup();
+  private lastProgress = 0;
+  private lastFrame = 0;
+  private closing: Promise<void> | null = null;
+  private managed = false;
+  private failure = '';
+
+  async confirmFrames(): Promise<boolean> {
+    const proc = this.proc;
+    for (let i = 0; i < 70 && proc && this.proc === proc && !this.failure; i++) {
+      if (this.lastFrame > 0) return true;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  }
+
+  health() {
+    if (this.failure) return this.failure;
+    if (this.proc && Date.now() - this.lastProgress > 7000) return 'Video stopped advancing';
+    return '';
+  }
+
+  async start(opts: NativeRecStartOptions, directory?: string): Promise<{ ok: boolean; startedAtMs?: number; error?: string }> {
+    if (this.activeOptions || this.closing) return { ok: false, error: 'Finish the previous recording first' };
+    this.managed = Boolean(directory);
     this.activeOptions = opts;
-    this.sessionDir = path.join(os.tmpdir(), `recodme-native-${Date.now()}`);
+    this.sessionDir = directory || path.join(os.tmpdir(), `recodme-native-${Date.now()}`);
     fs.mkdirSync(this.sessionDir, { recursive: true });
     this.segments = [];
     this.paused = false;
-    return this.spawnSegment();
+    const result = await this.spawnSegment().catch(err => ({ok:false,error:String(err)}));
+    if (!result.ok) this.cleanup();
+    return result;
   }
 
   private buildGdiArgs(opts: NativeRecStartOptions, outPath: string): string[] {
@@ -89,10 +113,14 @@ export class NativeWindowsRecorder {
     const segPath = path.join(this.sessionDir, `seg-${this.segments.length}.mp4`);
     const args = this.buildGdiArgs(this.activeOptions, segPath);
     this.stderrBuf = '';
+    this.failure = '';
+    this.lastFrame = 0;
+    this.lastProgress = Date.now();
 
     const spawnEpoch = Date.now();
     const proc = spawn(ffmpeg, args, { stdio: ['pipe', 'ignore', 'pipe'] });
     this.proc = proc;
+    proc.stdin?.on('error', () => {});
 
     // Resolve the exact instant FFmpeg opens Output #0 / Stream mapping (frame #1 grab begins immediately!)
     // so system-audio / mic MediaRecorders start within ~15ms of video t=0.000s.
@@ -107,7 +135,14 @@ export class NativeWindowsRecorder {
       };
       proc.stderr?.on('data', (d) => {
         const text = d.toString();
-        this.stderrBuf += text;
+        if (this.proc !== proc) return;
+        this.stderrBuf = (this.stderrBuf + text).slice(-4096);
+        for (const match of text.matchAll(/frame=\s*(\d+)/gi)) {
+          if (Number(match[1]) > this.lastFrame) {
+            this.lastFrame = Number(match[1]);
+            this.lastProgress = Date.now();
+          }
+        }
         if (!settled) {
           if (/Stream mapping:|Output #0/i.test(text)) {
             streamMappedEpoch = Date.now();
@@ -115,7 +150,7 @@ export class NativeWindowsRecorder {
             return;
           }
           const fm = text.match(/frame=\s*(\d+)/i);
-          if (fm) {
+          if (fm && Number(fm[1]) > 0) {
             const grabbedFrames = Number(fm[1]) || 0;
             const fps = Math.max(15, this.activeOptions?.fps || 60);
             const estimatedStart = Math.max(spawnEpoch, Date.now() - Math.round((grabbedFrames / fps) * 1000));
@@ -125,9 +160,13 @@ export class NativeWindowsRecorder {
       });
       proc.once('error', (err) => done({ ok: false, error: err.message }));
       proc.once('close', (code) => {
+        if (settled && this.proc === proc) this.failure = 'Video encoder stopped unexpectedly';
         done({ ok: false, error: this.stderrBuf.trim() || `FFmpeg exited early with code ${code}` });
       });
-      const fallbackTimer = setTimeout(() => done({ ok: true, startedAtMs: streamMappedEpoch ?? spawnEpoch + 120 }), 550);
+      const fallbackTimer = setTimeout(() => {
+        done({ ok: false, error: 'Timed out waiting for the video encoder' });
+        proc.kill();
+      }, 5000);
     });
 
     if (!started.ok) {
@@ -137,6 +176,11 @@ export class NativeWindowsRecorder {
 
     this.segments.push(segPath);
     return { ok: true, startedAtMs: started.startedAtMs || spawnEpoch };
+  }
+
+  seal(): Promise<void> {
+    if (!this.closing) this.closing = this.stopCurrentSegment().finally(() => { this.closing = null; });
+    return this.closing;
   }
 
   private async stopCurrentSegment(): Promise<void> {
@@ -173,22 +217,24 @@ export class NativeWindowsRecorder {
   }
 
   async pause(): Promise<boolean> {
-    if (!this.proc || this.paused) return false;
+    if (!this.proc || this.paused || this.failure || this.proc.exitCode !== null) return false;
     this.paused = true;
-    await this.stopCurrentSegment();
+    await this.seal();
     return true;
   }
 
   async resume(): Promise<boolean> {
     if (!this.paused || !this.activeOptions) return false;
-    this.paused = false;
-    const res = await this.spawnSegment();
+    if (this.closing || this.proc) return false;
+    const res = await this.spawnSegment().catch(() => ({ok:false}));
+    this.paused = !res.ok;
     return res.ok;
   }
 
   async stop(destMp4Path: string): Promise<{ ok: boolean; outputPath?: string; error?: string }> {
-    await this.stopCurrentSegment();
+    await this.seal();
     const validSegs = this.segments.filter((s) => fs.existsSync(s) && fs.statSync(s).size > 256);
+    if (validSegs.length < this.segments.length && validSegs.length) throw new Error('One or more segments failed. Check recovery files.');
     if (validSegs.length === 0) {
       const err = this.stderrBuf.trim() || 'No video frames were captured';
       this.cleanup();
@@ -231,7 +277,9 @@ export class NativeWindowsRecorder {
     this.proc = null;
     this.paused = false;
     this.segments = [];
-    if (this.sessionDir && fs.existsSync(this.sessionDir)) {
+    this.activeOptions = null;
+    this.failure = '';
+    if (!this.managed && this.sessionDir && fs.existsSync(this.sessionDir)) {
       fs.rmSync(this.sessionDir, { recursive: true, force: true });
     }
     this.sessionDir = '';

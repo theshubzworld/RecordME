@@ -1,3 +1,5 @@
+import { renderScreenshotFrame } from '../../engine/ScreenshotCompositor';
+import { useScreenshotStore } from '../../store/screenshotStore';
 import React, { useEffect, useRef, useState } from 'react';
 import { Copy, ExternalLink, Eye, Film, Image as ImageIcon, Pencil, Play, X } from 'lucide-react';
 import type { ProjectSummary, ScreenshotSummary } from '../../../shared/types';
@@ -5,6 +7,36 @@ import type { ProjectSummary, ScreenshotSummary } from '../../../shared/types';
 export type PreviewableItem =
   | { kind: 'video'; data: ProjectSummary }
   | { kind: 'screenshot'; data: ScreenshotSummary };
+
+function useShotPreview(path?: string, thumb = false) {
+  const active = useScreenshotStore(s => s.shot?.folderPath === path || s.shot?.imageFile === path ? s.shot : null);
+  const [result, setResult] = useState<{path:string; active:typeof active; url:string}>();
+  useEffect(()=>{
+    if (!path) return;
+    let stale = false;
+    const render = async () => {
+      const shot = active || await window.recodme.previewScreenshot(path);
+      if (!shot || stale) return;
+      const img = new Image();
+      img.src = window.recodme.getMediaUrl(shot.imageFile);
+      await img.decode();
+      if (stale) return;
+      const canvas = document.createElement('canvas');
+      renderScreenshotFrame(canvas.getContext('2d')!, img, shot, null);
+      let out = canvas;
+      if (thumb && canvas.width > 420) {
+        out = document.createElement('canvas');
+        out.width = 420;
+        out.height = Math.max(1,Math.round(canvas.height * 420 / canvas.width));
+        out.getContext('2d')!.drawImage(canvas,0,0,out.width,out.height);
+      }
+      setResult({path,active,url:out.toDataURL('image/png')});
+    };
+    render().catch(()=>setResult(undefined));
+    return ()=>{stale = true;};
+  },[path, active, thumb]);
+  return result && result.path === path && result.active === active ? result.url : '';
+}
 
 function fmtDuration(ms: number): string {
   const totalSec = Math.max(0, Math.round(ms / 1000));
@@ -33,7 +65,8 @@ export const MediaPreviewThumb: React.FC<{
   const [isHoverPlaying, setIsHoverPlaying] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const mediaUrl = filePath && !releaseMedia ? window.recodme.getMediaUrl(filePath) : '';
+  const shotPreview = useShotPreview(kind === 'screenshot' && !releaseMedia ? filePath : undefined,true);
+  const mediaUrl = kind === 'screenshot' ? shotPreview : filePath && !releaseMedia ? window.recodme.getMediaUrl(filePath) : '';
 
   // Release file handle immediately when an item is being deleted on Windows
   useEffect(() => {
@@ -181,13 +214,17 @@ export const MediaPreviewModal: React.FC<{
         }
       }
     };
-  }, [item, onClose]);
+  }, [item]);
 
+  const [audioError,setAudioError] = useState(false);
+  const shotPreview = useShotPreview(item?.kind === 'screenshot' ? item.data.folderPath : undefined);
+  const mic = useRef<HTMLAudioElement | null>(null);
+  useEffect(()=>{setAudioError(false);},[item]);
   if (!item) return null;
 
   const isShot = item.kind === 'screenshot';
   const filePath = isShot ? item.data.imageFile : item.data.screenFile;
-  const mediaUrl = filePath ? window.recodme.getMediaUrl(filePath) : '';
+  const mediaUrl = isShot ? shotPreview : filePath ? window.recodme.getMediaUrl(filePath) : '';
 
   return (
     <div
@@ -212,7 +249,7 @@ export const MediaPreviewModal: React.FC<{
               <div className="text-[11px] font-mono text-slate-400">
                 {isShot
                   ? `Screenshot • ${item.data.width}×${item.data.height} • ${fmtSize(item.data.sizeBytes)}`
-                  : `Video • ${fmtDuration(item.data.durationMs)} • ${item.data.width}×${item.data.height} • ${fmtSize(item.data.sizeBytes)}`}
+                  : `Original take ${audioError ? '• Mic unavailable' : item.data.micFile ? (item.data.audio?.micMuted ? '• Mic muted' : '• Mic included') : '• No mic'} • ${fmtDuration(item.data.durationMs)} • ${item.data.width}×${item.data.height} • ${fmtSize(item.data.sizeBytes)}`}
               </div>
             </div>
           </div>
@@ -238,7 +275,24 @@ export const MediaPreviewModal: React.FC<{
               <div className="text-xs text-slate-500">Screenshot file not found</div>
             )
           ) : mediaUrl ? (
+            <>
+            {item.data.micFile && !item.data.audio?.micMuted && <audio ref={mic} src={window.recodme.getMediaUrl(item.data.micFile)}
+              onError={()=>setAudioError(true)} preload="auto"/>}
             <video
+              key={filePath}
+              muted={item.data.audio?.systemMuted}
+              onLoadedMetadata={e=>{e.currentTarget.volume=Math.min(1,item.data.audio?.systemVolume ?? 1);}}
+              onPlaying={e=>{
+                if (!mic.current) return;
+                mic.current.currentTime=e.currentTarget.currentTime;
+                mic.current.volume=Math.min(1,item.data.audio?.micVolume ?? 1);
+                mic.current.play().catch(()=>setAudioError(true));
+              }}
+              onPause={()=>mic.current?.pause()} onWaiting={()=>mic.current?.pause()}
+              onSeeking={()=>mic.current?.pause()}
+              onSeeked={e=>{if(mic.current) mic.current.currentTime=e.currentTarget.currentTime;}}
+              onRateChange={e=>{if(mic.current) mic.current.playbackRate=e.currentTarget.playbackRate;}}
+              onVolumeChange={e=>{if(mic.current && !item.data.audio?.systemMuted) mic.current.muted=e.currentTarget.muted;}}
               ref={videoRef}
               src={mediaUrl}
               controls
@@ -246,6 +300,7 @@ export const MediaPreviewModal: React.FC<{
               playsInline
               className="max-w-full max-h-[68vh] rounded-lg shadow-2xl border border-white/10 bg-black"
             />
+            </>
           ) : (
             <div className="text-xs text-slate-500">Video file not found</div>
           )}
@@ -260,9 +315,9 @@ export const MediaPreviewModal: React.FC<{
             >
               <ExternalLink className="w-3.5 h-3.5" /> Show in Folder
             </button>
-            {isShot && onCopyImage && filePath && (
+            {isShot && onCopyImage && mediaUrl && (
               <button
-                onClick={() => onCopyImage(filePath)}
+                onClick={() => onCopyImage(mediaUrl)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-xs font-semibold text-slate-300 hover:text-white transition"
               >
                 <Copy className="w-3.5 h-3.5 text-emerald-400" /> Copy PNG

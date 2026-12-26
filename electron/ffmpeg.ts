@@ -1,3 +1,5 @@
+import { audioEdits, type EditSpan } from '../shared/audioPlan';
+import { probeMedia } from './recordingFiles';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -69,9 +71,12 @@ export interface ActiveExportSession {
   proc: ChildProcess;
   stderr: string;
   donePromise: Promise<void>;
+  frames: number;
+  abort: AbortController;
 }
 
 const sessions = new Map<string, ActiveExportSession>();
+export const hasActiveExports = () => sessions.size > 0;
 
 function crfForQuality(q: ExportSessionOptions['quality']): string {
   if (q === 'studio') return '15';
@@ -117,7 +122,11 @@ export function startFrameExportSession(options: ExportSessionOptions): { sessio
     });
   });
 
+  donePromise.catch(() => {}); // finish awaits this promise, cancellation may close first
+  proc.stdin?.on('error', () => {});
   sessions.set(id, {
+    frames: 0,
+    abort: new AbortController(),
     id,
     options: { ...options, width: evenW, height: evenH },
     tempVideoPath,
@@ -135,9 +144,10 @@ export async function writeExportFrame(sessionId: string, rgbaData: Uint8Array):
     throw new Error('Export session not active');
   }
   const buf = Buffer.from(rgbaData.buffer, rgbaData.byteOffset, rgbaData.byteLength);
-  if (!session.proc.stdin.write(buf)) {
-    await new Promise<void>((resolve) => session.proc.stdin!.once('drain', resolve));
-  }
+  await new Promise<void>((resolve,reject) => {
+    session.proc.stdin!.write(buf, err => err ? reject(err) : resolve());
+  });
+  session.frames++;
 }
 
 export async function finishExportSession(
@@ -146,178 +156,146 @@ export async function finishExportSession(
     screenPath?: string | null;
     micPath?: string | null;
     audioSettings: AudioSettings;
-    trimRegions: { startMs: number; endMs: number }[];
+    spans: EditSpan[];
+    hasSystemAudio?: boolean;
   }
 ): Promise<{ outputPath: string }> {
   const session = sessions.get(sessionId);
   if (!session) throw new Error('Export session not found');
-  sessions.delete(sessionId);
+  const graph = session.tempVideoPath + '.filters';
+  const palettePath = session.tempVideoPath + '.png';
+  const signal = session.abort.signal;
+  try {
+    session.proc.stdin?.end();
+    await session.donePromise;
 
-  session.proc.stdin?.end();
-  await session.donePromise;
+    const ffmpeg = resolveFfmpegPath();
+    const { options, tempVideoPath } = session;
+    fs.mkdirSync(path.dirname(options.outputPath), { recursive: true });
 
-  const ffmpeg = resolveFfmpegPath();
-  const { options, tempVideoPath } = session;
-  fs.mkdirSync(path.dirname(options.outputPath), { recursive: true });
+    if (options.format === 'gif') {
 
-  if (options.format === 'gif') {
-    const palettePath = path.join(os.tmpdir(), `recodme-${sessionId}-palette.png`);
-    const gifFps = Math.min(options.fps, 24);
-    const scaleFilter = `fps=${gifFps},scale=${Math.min(options.width, 1080)}:-1:flags=lanczos`;
-    await execFileAsync(ffmpeg, [
-      '-y', '-hide_banner', '-loglevel', 'error',
-      '-i', tempVideoPath,
-      '-vf', `${scaleFilter},palettegen=stats_mode=diff`,
-      palettePath,
-    ]);
-    await execFileAsync(ffmpeg, [
-      '-y', '-hide_banner', '-loglevel', 'error',
-      '-i', tempVideoPath,
-      '-i', palettePath,
-      '-lavfi', `${scaleFilter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=4`,
-      options.outputPath,
-    ]);
-    fs.rmSync(palettePath, { force: true });
-    fs.rmSync(tempVideoPath, { force: true });
-    return { outputPath: options.outputPath };
-  }
-
-  // MP4: mux processed audio tracks if present
-  const { screenPath, micPath, audioSettings } = audioContext;
-  const inputs: string[] = ['-i', tempVideoPath];
-  const filterParts: string[] = [];
-  const mixLabels: string[] = [];
-
-  const hasMic = Boolean(micPath && fs.existsSync(micPath) && !audioSettings.micMuted && audioSettings.micVolume > 0.01);
-  const hasMusic = Boolean(audioSettings.musicPath && fs.existsSync(audioSettings.musicPath) && audioSettings.musicVolume > 0.01);
-  const hasScreenAudio = Boolean(screenPath && fs.existsSync(screenPath) && !audioSettings.systemMuted && audioSettings.systemVolume > 0.01);
-
-  let nextIdx = 1;
-  if (hasMic && micPath) {
-    inputs.push('-i', micPath);
-    const idx = nextIdx++;
-    const chain = [`volume=${audioSettings.micVolume.toFixed(2)}`];
-    if (audioSettings.noiseReduction) {
-      chain.push('highpass=f=80', 'lowpass=f=10000', 'afftdn=nr=10:nf=-45:tn=1');
+      const gifFps = Math.min(options.fps, 24);
+      const scaleFilter = `fps=${gifFps},scale=${Math.min(options.width, 1080)}:-1:flags=lanczos`;
+      await execFileAsync(ffmpeg, [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', tempVideoPath,
+        '-vf', `${scaleFilter},palettegen=stats_mode=diff`,
+        palettePath,
+      ], {signal});
+      await execFileAsync(ffmpeg, [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', tempVideoPath,
+        '-i', palettePath,
+        '-lavfi', `${scaleFilter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=4`,
+        options.outputPath,
+      ], {signal});
+      fs.rmSync(palettePath, { force: true });
+      fs.rmSync(tempVideoPath, { force: true });
+      return { outputPath: options.outputPath };
     }
-    if (audioSettings.voiceNormalize) {
-      chain.push('speechnorm=p=0.92:e=12:c=2', 'alimiter=limit=0.95');
-    }
-    filterParts.push(`[${idx}:a]${chain.join(',')}[mic]`);
-    mixLabels.push('[mic]');
-  }
 
-  if (hasScreenAudio && screenPath) {
-    // Check if screen file actually has an audio stream before mapping
-    try {
-      await execFileAsync(ffmpeg, ['-hide_banner', '-i', screenPath, '-map', '0:a:0', '-t', '0.05', '-f', 'null', '-']);
-      inputs.push('-i', screenPath);
+    // MP4: mux processed audio tracks if present
+    const { screenPath, micPath, audioSettings, spans } = audioContext;
+    const duration = (session.frames / options.fps).toFixed(8);
+    if (!audioSettings.micMuted && audioSettings.micVolume > 0 && micPath && !fs.existsSync(micPath))
+      throw new Error('Microphone file missing. Restore it or mute Mic to export.');
+    if (audioSettings.musicVolume > 0 && audioSettings.musicPath && !fs.existsSync(audioSettings.musicPath))
+      throw new Error('Background music file missing. Relink or remove it to export.');
+    const inputs: string[] = ['-i', tempVideoPath];
+    const filterParts: string[] = [];
+    const mixLabels: string[] = [];
+
+    const hasMic = Boolean(micPath && fs.existsSync(micPath) && !audioSettings.micMuted && audioSettings.micVolume > 0);
+    const hasMusic = Boolean(audioSettings.musicPath && fs.existsSync(audioSettings.musicPath) && audioSettings.musicVolume > 0);
+    const hasScreenAudio = Boolean(screenPath && fs.existsSync(screenPath) && !audioSettings.systemMuted && audioSettings.systemVolume > 0);
+
+    let nextIdx = 1;
+    if (hasMic && micPath) {
+      inputs.push('-i', micPath);
       const idx = nextIdx++;
-      filterParts.push(`[${idx}:a]volume=${audioSettings.systemVolume.toFixed(2)}[sys]`);
-      mixLabels.push('[sys]');
-    } catch {
-      // screen recording has no system audio stream
-    }
-  }
-
-  if (hasMusic && audioSettings.musicPath) {
-    inputs.push('-stream_loop', '-1', '-i', audioSettings.musicPath);
-    const idx = nextIdx++;
-    if (audioSettings.autoDuckMusic && hasMic) {
-      // Sidechain duck background music smoothly whenever microphone speech is active
-      filterParts.push(`[mic]asplit=2[mic_mix][mic_sc]`);
-      filterParts.push(
-        `[${idx}:a]volume=${audioSettings.musicVolume.toFixed(2)}[mus_pre];[mus_pre][mic_sc]sidechaincompress=threshold=0.04:ratio=5:attack=40:release=350[mus]`
-      );
-      const micIdx = mixLabels.indexOf('[mic]');
-      if (micIdx >= 0) mixLabels[micIdx] = '[mic_mix]';
-      mixLabels.push('[mus]');
-    } else {
-      filterParts.push(`[${idx}:a]volume=${audioSettings.musicVolume.toFixed(2)}[mus]`);
-      mixLabels.push('[mus]');
-    }
-  }
-
-  if (mixLabels.length === 0) {
-    fs.copyFileSync(tempVideoPath, options.outputPath);
-    fs.rmSync(tempVideoPath, { force: true });
-    return { outputPath: options.outputPath };
-  }
-
-  let audioMap = mixLabels[0];
-  if (mixLabels.length > 1) {
-    filterParts.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=2[amixed]`);
-    audioMap = '[amixed]';
-  }
-
-  // Keep audio 100% lip-synced with any trimmed/cut video segments (e.g. AI Silence Removal)
-  const sortedTrims = [...(audioContext.trimRegions || [])]
-    .filter((r) => Number.isFinite(r.startMs) && Number.isFinite(r.endMs) && r.endMs > r.startMs)
-    .sort((a, b) => a.startMs - b.startMs);
-
-  if (sortedTrims.length > 0) {
-    // Build kept intervals [startSec, endSec?]
-    const kept: { start: number; end?: number }[] = [];
-    let cursor = 0;
-    for (const tr of sortedTrims) {
-      const s = tr.startMs / 1000;
-      const e = tr.endMs / 1000;
-      if (s > cursor + 0.02) {
-        kept.push({ start: cursor, end: s });
+      const chain = [`volume=${audioSettings.micVolume.toFixed(2)}`];
+      if (audioSettings.noiseReduction) {
+        chain.push('highpass=f=80', 'lowpass=f=10000', 'afftdn=nr=10:nf=-45:tn=1');
       }
-      cursor = Math.max(cursor, e);
+      if (audioSettings.voiceNormalize) {
+        chain.push('speechnorm=p=0.92:e=12:c=2', 'alimiter=limit=0.95');
+      }
+      filterParts.push(`[${idx}:a]${chain.join(',')}[mic_raw]`, ...audioEdits('[mic_raw]', 'mic', spans));
+      mixLabels.push('[mic]');
     }
-    kept.push({ start: cursor });
 
-    if (kept.length > 0) {
-      const splitOuts = kept.map((_, i) => `[aspl${i}]`).join('');
-      filterParts.push(`${audioMap}asplit=${kept.length}${splitOuts}`);
-      const segLabels: string[] = [];
-      kept.forEach((seg, i) => {
-        const trimExpr =
-          seg.end !== undefined
-            ? `atrim=start=${seg.start.toFixed(3)}:end=${seg.end.toFixed(3)}`
-            : `atrim=start=${seg.start.toFixed(3)}`;
-        filterParts.push(`[aspl${i}]${trimExpr},asetpts=PTS-STARTPTS[aseg${i}]`);
-        segLabels.push(`[aseg${i}]`);
-      });
-      if (segLabels.length === 1) {
-        audioMap = segLabels[0];
+    if (hasScreenAudio && screenPath) {
+      const info = await probeMedia(screenPath);
+      if (info.audio) {
+        inputs.push('-i', screenPath);
+        const idx = nextIdx++;
+        filterParts.push(`[${idx}:a]volume=${audioSettings.systemVolume.toFixed(2)}[sys_raw]`, ...audioEdits('[sys_raw]', 'sys', spans));
+        mixLabels.push('[sys]');
+      } else if (audioContext.hasSystemAudio) {
+        throw new Error('System audio missing. Check the original or mute System to export.');
+      }
+    }
+
+    if (hasMusic && audioSettings.musicPath) {
+      inputs.push('-stream_loop', '-1', '-i', audioSettings.musicPath);
+      const idx = nextIdx++;
+      if (audioSettings.autoDuckMusic && hasMic) {
+        // Sidechain duck background music smoothly whenever microphone speech is active
+        filterParts.push(`[mic]asplit=2[mic_mix][mic_sc]`);
+        filterParts.push(
+          `[${idx}:a]volume=${audioSettings.musicVolume.toFixed(2)}[mus_pre];[mus_pre][mic_sc]sidechaincompress=threshold=0.04:ratio=5:attack=40:release=350[mus]`
+        );
+        const micIdx = mixLabels.indexOf('[mic]');
+        if (micIdx >= 0) mixLabels[micIdx] = '[mic_mix]';
+        mixLabels.push('[mus]');
       } else {
-        filterParts.push(`${segLabels.join('')}concat=n=${segLabels.length}:v=0:a=1[aout]`);
-        audioMap = '[aout]';
+        filterParts.push(`[${idx}:a]volume=${audioSettings.musicVolume.toFixed(2)}[mus]`);
+        mixLabels.push('[mus]');
       }
     }
+
+    if (mixLabels.length === 0) {
+      fs.copyFileSync(tempVideoPath, options.outputPath);
+      fs.rmSync(tempVideoPath, { force: true });
+      return { outputPath: options.outputPath };
+    }
+
+    let audioMap = mixLabels[0];
+    if (mixLabels.length > 1) {
+      filterParts.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=2[amixed]`);
+      audioMap = '[amixed]';
+    }
+    filterParts.push(audioMap + 'apad=whole_dur=' + duration + ',atrim=duration=' + duration + '[final]');
+    fs.writeFileSync(graph, filterParts.join(';'));
+    await execFileAsync(ffmpeg, [
+      '-y','-hide_banner','-loglevel','error', ...inputs, '-filter_complex_script', graph,
+      '-map','0:v:0','-map','[final]', '-c:v','copy','-c:a','aac','-b:a','192k',
+      '-movflags','+faststart',options.outputPath,
+    ], {signal});
+    const output = await probeMedia(options.outputPath);
+    if (!output.audio || !output.video || Math.abs(output.durationMs - Number(duration)*1000) > 100)
+      throw new Error('Export duration or audio verification failed');
+    return { outputPath: options.outputPath };
+  } finally {
+    sessions.delete(sessionId);
+    for (const file of [session.tempVideoPath, graph, palettePath]) {
+      try { fs.rmSync(file, {force:true}); } catch { /* locked temporary file */ }
+    }
   }
-
-  await execFileAsync(ffmpeg, [
-    '-y', '-hide_banner', '-loglevel', 'error',
-    ...inputs,
-    '-filter_complex', filterParts.join(';'),
-    '-map', '0:v:0',
-    '-map', audioMap,
-    '-c:v', 'copy',
-    '-c:a', 'aac',
-    '-b:a', '192k',
-    '-shortest',
-    '-movflags', '+faststart',
-    options.outputPath,
-  ]);
-
-  fs.rmSync(tempVideoPath, { force: true });
-  return { outputPath: options.outputPath };
 }
 
 export function cancelExportSession(sessionId: string) {
   const session = sessions.get(sessionId);
   if (!session) return;
   sessions.delete(sessionId);
+  session.abort.abort();
   try {
     session.proc.kill('SIGKILL');
   } catch {
     // ignore
   }
-  fs.rmSync(session.tempVideoPath, { force: true });
+  void session.donePromise.catch(() => {}).then(() => fs.promises.rm(session.tempVideoPath, {force:true})).catch(() => {});
 }
 
 export async function copyFileToWindowsClipboard(filePath: string): Promise<boolean> {

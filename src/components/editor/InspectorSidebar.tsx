@@ -1,3 +1,4 @@
+import { sharedSilences } from '../../engine/AudioAI';
 import React, { useEffect, useState } from 'react';
 import {
   AudioWaveform,
@@ -180,12 +181,26 @@ export const InspectorSidebar: React.FC = () => {
     if (!project) return;
     setAiStatus('Scanning audio waveform for silences…');
     try {
-      const audioSrc = project.media.micFile || project.media.screenFile;
-      const res = await analyzeAudioForSilences(window.recodme.getMediaUrl(audioSrc), {
-        thresholdDb: silenceThreshold,
-        minSilenceMs,
-      });
-      setWaveformPeaks(res.waveformPeaks);
+      const sources = [];
+      if (project.media.micFile && !project.audio.micMuted && project.audio.micVolume > 0)
+        sources.push(project.media.micFile);
+      if (!project.audio.systemMuted && project.audio.systemVolume > 0 && project.media.hasSystemAudio !== false)
+        sources.push(project.media.screenFile);
+      if (!sources.length) { setAiStatus('No enabled audio track to analyze'); return; }
+      const scans = [];
+      for (const source of sources) {
+        scans.push(await analyzeAudioForSilences(window.recodme.getMediaUrl(source), {
+          thresholdDb: silenceThreshold, minSilenceMs,
+        }));
+        if (useEditorStore.getState().project !== project) return;
+      }
+      const trimRegions = sharedSilences(scans.map(scan=>scan.trimRegions), project.clips);
+      const res = { trimRegions, totalRemovedMs: trimRegions.reduce((n,cut)=>n+cut.endMs-cut.startMs,0) };
+      if (!trimRegions.length) { setAiStatus('No shared silences found. Existing cuts unchanged.'); return; }
+      if (!confirm('Cut ' + (res.totalRemovedMs/1000).toFixed(1) + ' seconds silent across enabled voice and desktop tracks? This removes picture and sound in those sections.')) {
+        setAiStatus('No cuts applied'); return;
+      }
+      setWaveformPeaks(scans[0].waveformPeaks);
       addTrimBatch(res.trimRegions);
       const sec = (res.totalRemovedMs / 1000).toFixed(1);
       setAiStatus(
@@ -256,6 +271,7 @@ export const InspectorSidebar: React.FC = () => {
           : project.media.screenFile;
     }
 
+    if (!confirm('Send the entire selected source audio to Groq for transcription? This includes sections cut or muted in Studio.')) return;
     setGroqBusy(true);
     setCaptionStatus('Extracting audio & transcribing with Groq Whisper…');
     try {
@@ -271,6 +287,7 @@ export const InspectorSidebar: React.FC = () => {
         setCaptionStatus(res.error || 'Groq Whisper transcription failed.');
         return;
       }
+      if (useEditorStore.getState().project !== project) return;
       setCaptionCues(res.cues);
       if (!project.captions.enabled) {
         updateCaptions({ enabled: true });
@@ -320,6 +337,7 @@ export const InspectorSidebar: React.FC = () => {
         whisperExePath: exe,
         modelPath: model,
       });
+      if (useEditorStore.getState().project !== project) return;
       setCaptionCues(cues);
       setCaptionStatus(`Transcribed ${cues.length} caption cues locally`);
     } catch (err) {
@@ -902,6 +920,7 @@ export const InspectorSidebar: React.FC = () => {
                   Keystroke HUD Overlay
                 </h3>
               </div>
+              <p className="text-[10px] text-slate-400">New recordings keep shortcuts only. All also shows typing in older projects.</p>
               <div className="grid grid-cols-3 gap-1 bg-obsidian-950 p-1 rounded-lg">
                 {(['shortcuts', 'all', 'off'] as const).map((m) => (
                   <button
@@ -1728,6 +1747,9 @@ export const InspectorSidebar: React.FC = () => {
                 onChange={(voiceNormalize) => updateAudio({ voiceNormalize })}
               />
 
+              <p className="text-[10px] text-slate-400">
+                {project.media.micFile ? 'Mic track present' : 'No mic track'} · {project.media.hasSystemAudio === false ? 'No system track' : project.media.hasSystemAudio ? 'System track present' : 'System track unverified'}. Gain above 100% applies on export.
+              </p>
               {/* Mic Volume + Mute */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">

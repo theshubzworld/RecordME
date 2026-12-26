@@ -8,6 +8,7 @@ interface ToastPayload {
   width: number;
   height: number;
   thumbDataUrl: string;
+  ocrCopied?: boolean;
   ocrText?: string;
   ocrMs?: number;
 }
@@ -15,6 +16,7 @@ interface ToastPayload {
 export const ShotToastWindow: React.FC = () => {
   const [data, setData] = useState<ToastPayload | null>(null);
   const [hovered, setHovered] = useState(false);
+  const [ocrCopied, setOcrCopied] = useState(false);
   const [copiedAgain, setCopiedAgain] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrViewText, setOcrViewText] = useState<string | null>(null);
@@ -30,6 +32,7 @@ export const ShotToastWindow: React.FC = () => {
       setRemainingPct(100);
       setOcrBusy(false);
       setData(payload);
+      setOcrCopied(Boolean(payload.ocrCopied));
       if (payload.mode === 'ocr') {
         setOcrViewText(payload.ocrText ?? '');
         setOcrViewMs(payload.ocrMs ?? 0);
@@ -67,6 +70,7 @@ export const ShotToastWindow: React.FC = () => {
     elapsedRef.current = 0;
     try {
       const res = await window.recodme.recognizeOcrShotFolder(data.folderPath);
+      setOcrCopied(Boolean(res.ok && res.text.trim()));
       setOcrViewText(res.ok ? res.text || '(No text found)' : res.error || 'OCR failed');
       setOcrViewMs(res.elapsedMs || 0);
     } finally {
@@ -95,7 +99,7 @@ export const ShotToastWindow: React.FC = () => {
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  {lineCount > 0 ? `Copied ${lineCount} line${lineCount > 1 ? 's' : ''}` : 'OCR Complete'}
+                  {ocrCopied && lineCount > 0 ? `Copied ${lineCount} line${lineCount > 1 ? 's' : ''}` : 'Nothing copied'}
                 </span>
                 {ocrViewMs > 0 && (
                   <span className="font-mono text-[10px] text-slate-400">({ocrViewMs}ms)</span>

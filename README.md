@@ -52,7 +52,7 @@ Recordme sits quietly in your **Windows system tray** until you need it. One key
 | 📸 Grab part of the screen | `PrtSc` | Freeze-frame, drag, release. The PNG is on your clipboard in under 5 ms. |
 | 🔍 Copy text from anywhere | `Ctrl+Shift+T` | Drag over text and it lands on your clipboard in about 65 ms, fully offline. |
 | 🎯 Record just one area | `Ctrl+Shift+A` | A 1:1 freeze-frame resizer opens (works over YouTube & fullscreen video). Press `Enter` to record. |
-| ⚡ Record the whole screen | `Ctrl+Shift+V` | Starts immediately with no bar and no countdown. Press again to stop. |
+| ⚡ Record the whole screen | `Ctrl+Shift+V` | Skips countdown and shows the compact recording timer. Press again to stop. |
 | 🎬 Preview & edit captures | `Ctrl+Shift+E` | Browse visual previews & hover-play videos on Studio Home, or jump straight into editing. |
 
 ### Recordme at a glance
@@ -71,7 +71,8 @@ Recordme sits quietly in your **Windows system tray** until you need it. One key
 
 ## 🚀 Quick start
 
-1. **Download** `Recordme Setup x.y.z.exe` from the [latest release](https://github.com/theshubzworld/RecordME/releases/latest).
+1. **Download** `Recordme Setup 1.3.2.exe` from the [latest release](https://github.com/theshubzworld/RecordME/releases/latest).
+   - **SHA256 (`Recordme Setup 1.3.2.exe`):** `BC7F9854427D9990E1710F622040AAFA34D68C94BF934E9D88232AAA311ABB16`
 2. **Run the installer.** You can pick the install folder, and it adds Desktop and Start Menu shortcuts.
 3. **Close the window.** Recordme keeps running in the system tray, so your hotkeys stay ready.
 4. Press `PrtSc`, `Ctrl+Shift+A` or `Ctrl+Shift+V` from any app.
@@ -111,11 +112,11 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 
 - **Three ways to start:**
   - **Area Resizer (`Ctrl+Shift+A`)** — captures a 1:1 full-display freeze-frame (stays crystal-clear over YouTube, hardware-accelerated video, and fullscreen apps), supports **Snap Window (`W` / `Alt`+hover)** + presets (`16:9`, `9:16`, `1:1`, `Full`), remembers your last frame, and starts recording the instant you press `Enter`.
-  - **Instant full-screen (`Ctrl+Shift+V`)** — starts and stops silently with zero bar popup and zero countdown.
-  - **Floating Studio Recording Bar (`Ctrl+Shift+R`)** — redesigned 4-zone floating dock for choosing Screen, Window, or Area along with live-dot toggles for Mic, System Audio, Webcam, Countdown (`0s / 3s / 5s`), Teleprompter, and Capture-Hide Shield.
+  - **Instant full-screen (`Ctrl+Shift+V`)** — skips the countdown and shows a compact timer with audio levels.
+  - **Floating Studio Recording Bar (`Ctrl+Shift+R`)** — redesigned 4-zone floating dock for choosing Screen, Window, or Area along with input controls for Mic, System Audio, Webcam, Countdown (`0s / 3s / 5s`), Teleprompter, and Capture-Hide Shield.
 - **Cursor-free capture.** FFmpeg `gdigrab -draw_mouse 0` records without the OS cursor. Recordme draws its own smooth vector cursor instead, so you never get a doubled pointer.
 - **Everything in one take:** system audio loopback, microphone, webcam, and a capture-hidden teleprompter.
-- **Telemetry.** Clicks, cursor movement and keystrokes are recorded so the editor can react to them later.
+- **Telemetry.** New recordings retain clicks, cursor movement and keyboard shortcuts. Ordinary typed characters are discarded.
 
 ### 🖼️ Visual Studio previews & Quick Peek
 
@@ -143,7 +144,7 @@ Press `Ctrl+Shift+T` and drag over code, error dialogs, PDFs or video frames. Re
 - Choose what a tray left-click does: Area Shot, Area Record, Instant Record, Record Bar or Studio.
 - **Obsidian Dark** and **Alabaster Light** themes across Studio and the floating Recording Bar.
 - Pick any base folder and Recordme creates `Recordme\Screenshots`, `Exports` and `Projects` for you.
-- **In-app GitHub update check.** Quietly checks `theshubzworld/RecordME` releases on launch (and on demand in **Settings ⚙️**) and shows a subtle header pill when a newer Windows installer is available.
+- **Windows updates.** Right-click the tray icon and choose **Check for Updates**, or use the arrow in Studio or the button in Settings. Studio checks for stable releases on startup. Choose **Download update** to download in the background, then **Install and Close** to launch Windows Setup. Finish recordings and exports first. The installed Windows app verifies the size and SHA-256 digest of the matching Recordme Setup executable from `theshubzworld/RecordME`. If verification metadata is missing, open **Releases** to review the release manually.
 
 ---
 
@@ -157,9 +158,9 @@ Global hotkeys work from any app and are all rebindable in **Settings ⚙️**.
 | `Ctrl+Shift+3` | `Ctrl+PrtSc` | Full-screen screenshot, copied to clipboard |
 | `Ctrl+Shift+4` | `Shift+PrtSc` | Area screenshot opened straight in Paint Studio |
 | `Ctrl+Shift+T` | — | Area OCR: extract on-screen text to clipboard |
-| `Ctrl+Shift+A` | — | **Area Resizer.** Adjust the box, press `Enter`, recording starts. Press again to stop. |
-| `Ctrl+Shift+V` | — | **Instant record** (silent, no bar). Press again to stop. |
-| `Ctrl+Shift+R` | — | Show or hide the Recording Bar, or stop an active recording |
+| `Ctrl+Shift+A` | — | **Area Resizer.** Adjust the box, press `Enter`, recording starts. Press again for controls. |
+| `Ctrl+Shift+V` | — | **Instant record** with timer and meters. Press again to stop. |
+| `Ctrl+Shift+R` | — | Show or hide setup, or expand and collapse the active recording bar |
 | `Ctrl+Shift+E` | — | Open Recordme Studio and Library |
 | `Esc` | — | Cancel any snip, OCR or resizer overlay |
 

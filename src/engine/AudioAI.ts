@@ -1,5 +1,36 @@
 import type { RecordingTelemetry, SpeedRegion, TrimRegion, ZoomRegion } from '../../shared/types';
 
+// Analyze sources independently and keep only the silent intervals they share.
+// Clip edits are in timeline coordinates, but decoded audio is in source time.
+export function sharedSilences(lists: TrimRegion[][], clips: { sourceStartMs:number; sourceEndMs:number }[]) {
+  let common = lists[0] || [];
+  for (const other of lists.slice(1)) {
+    const matches: TrimRegion[] = [];
+    let j = 0;
+    for (const region of common) {
+      while (j < other.length && other[j].endMs <= region.startMs) j++;
+      for (let i=j; i < other.length && other[i].startMs < region.endMs; i++) {
+        const startMs = Math.max(region.startMs, other[i].startMs);
+        const endMs = Math.min(region.endMs, other[i].endMs);
+        if (endMs > startMs) matches.push({...region, startMs, endMs});
+      }
+    }
+    common = matches;
+  }
+  const output: TrimRegion[] = [];
+  let offset = 0;
+  for (const clip of clips) {
+    for (const region of common) {
+      const startMs = offset + Math.max(0, region.startMs - clip.sourceStartMs);
+      const endMs = offset + Math.min(clip.sourceEndMs, region.endMs) - clip.sourceStartMs;
+      if (endMs - startMs >= 250)
+        output.push({id:'trim-silence-'+startMs+'-'+output.length, startMs, endMs, reason:'silence'});
+    }
+    offset += clip.sourceEndMs - clip.sourceStartMs;
+  }
+  return output;
+}
+
 export interface SilenceDetectionResult {
   trimRegions: TrimRegion[];
   totalRemovedMs: number;
@@ -28,7 +59,13 @@ export async function analyzeAudioForSilences(
   const audioCtx = new AudioContext();
   try {
     const audioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+    // Speech on either channel must prevent a cut.
     const channel = audioBuffer.getChannelData(0);
+    for (let i = 1; i < audioBuffer.numberOfChannels; i++) {
+      const other = audioBuffer.getChannelData(i);
+      for (let j = 0; j < channel.length; j++)
+        if (Math.abs(other[j]) > Math.abs(channel[j])) channel[j] = other[j];
+    }
     const sampleRate = audioBuffer.sampleRate;
     const totalMs = audioBuffer.duration * 1000;
 
@@ -178,6 +215,11 @@ export function generateSmartPacingSpeeds(
   durationMs: number
 ): SpeedRegion[] {
   const speeds: SpeedRegion[] = [];
+  if (telemetry.typingBursts) {
+    return telemetry.typingBursts.map(({startMs,endMs},i) => ({
+      id:'speed-typing-'+startMs+'-'+i, startMs, endMs: Math.min(durationMs,endMs+250), rate:2,
+    }));
+  }
   const keys = telemetry.keys.filter((k) => !k.isShortcut);
   if (keys.length < 8) return speeds;
 

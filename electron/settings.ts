@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import type { AppSettings } from '../shared/types';
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -81,8 +81,17 @@ function getLegacySettingsPath(): string {
   return path.join(app.getPath('appData'), 'recodme', 'recodme-settings.json');
 }
 
+let environmentKey = '';
+let storedKey = '';
+let savedValue = '';
+function restoreKey(value?: string) {
+  if (!value?.startsWith('protected:')) return value?.trim() || '';
+  try { return safeStorage.decryptString(Buffer.from(value.slice(10), 'base64')); }
+  catch { return ''; }
+}
+
 export function loadAppSettings(): AppSettings {
-  const envGroqKey = readEnvVar('GROQ_API_KEY');
+  const envGroqKey = environmentKey = readEnvVar('GROQ_API_KEY');
   const file = getSettingsPath();
   const sourceFile = fs.existsSync(file)
     ? file
@@ -99,10 +108,12 @@ export function loadAppSettings(): AppSettings {
   }
   try {
     const raw = JSON.parse(fs.readFileSync(sourceFile, 'utf-8')) as Partial<AppSettings>;
+    storedKey = raw.groqApiKey || '';
+    savedValue = restoreKey(storedKey);
     return {
       ...DEFAULT_APP_SETTINGS,
       ...raw,
-      groqApiKey: (raw.groqApiKey || '').trim() || envGroqKey,
+      groqApiKey: savedValue || envGroqKey,
       hotkeys: {
         ...DEFAULT_APP_SETTINGS.hotkeys,
         ...(raw.hotkeys || {}),
@@ -125,6 +136,16 @@ export function loadAppSettings(): AppSettings {
 export function saveAppSettings(next: AppSettings): AppSettings {
   const file = getSettingsPath();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(next, null, 2), 'utf-8');
+  const key = next.groqApiKey?.trim();
+  // Preserve a previously remembered key even if Windows cannot decrypt it this session.
+  let groqApiKey = storedKey.startsWith('protected:') && !savedValue && (!key || key === environmentKey) ? storedKey : '';
+  if (key && (key !== environmentKey || key === savedValue)) {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows credential protection unavailable. Settings unchanged.');
+    groqApiKey = 'protected:' + safeStorage.encryptString(key).toString('base64');
+  }
+  fs.writeFileSync(file + '.tmp', JSON.stringify({...next, groqApiKey}, null, 2), 'utf-8');
+  fs.renameSync(file + '.tmp', file);
+  storedKey = groqApiKey;
+  savedValue = restoreKey(storedKey);
   return next;
 }

@@ -68,6 +68,7 @@ export interface RecordingTelemetry {
   cursor: TelemetryCursorSample[];
   clicks: TelemetryClickEvent[];
   keys: TelemetryKeyEvent[];
+  typingBursts?: { startMs: number; endMs: number }[];
 }
 
 export interface ClipSegment {
@@ -218,7 +219,20 @@ export interface AudioSettings {
   autoDuckMusic: boolean;
 }
 
+export type RecordingPhase = 'idle' | 'preparing' | 'countdown' | 'starting' | 'recording' | 'paused' | 'saving' | 'error';
+export type RecordingPayload = {
+  durationMs: number;
+  width: number;
+  height: number;
+  telemetry: RecordingTelemetry;
+  audioOffsetMs: number;
+  requested: { mic: boolean; system: boolean; webcam: boolean };
+  warnings: string[];
+};
+
 export interface ProjectMedia {
+  hasSystemAudio?: boolean;
+  captureWarnings?: string[];
   screenFile: string;
   micFile: string | null;
   webcamFile: string | null;
@@ -255,6 +269,8 @@ export interface ProjectSummary {
   name: string;
   folderPath: string;
   screenFile?: string;
+  micFile?: string | null;
+  audio?: AudioSettings;
   updatedAt: string;
   durationMs: number;
   width: number;
@@ -508,6 +524,13 @@ export interface DetectedWindowRect {
   height: number;
 }
 
+export interface UpdateState {
+  stage: 'idle' | 'checking' | 'available' | 'current' | 'downloading' | 'ready' | 'verifying' | 'error';
+  result?: UpdateCheckResult;
+  received?: number;
+  message?: string;
+}
+
 export interface UpdateCheckResult {
   ok: boolean;
   currentVersion: string;
@@ -515,6 +538,8 @@ export interface UpdateCheckResult {
   hasUpdate: boolean;
   releaseUrl: string;
   downloadUrl: string | null;
+  installerSize?: number;
+  manualReason?: string;
   releaseName: string;
   notes: string;
   publishedAt: string | null;

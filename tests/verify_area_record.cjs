@@ -57,17 +57,21 @@ app.whenReady().then(async () => {
   ipcMain.handle('capture:get-sources', () => [
     { id: 'screen:0:0', name: 'Screen 1', type: 'screen', displayId: '1', thumbnailDataUrl: '', bounds: { x: 0, y: 0, width: 1600, height: 900 } },
   ]);
+  for (const action of ['begin','write','seal-video','abandon','health']) ipcMain.handle('recording:' + action, () => '');
+  ipcMain.handle('recording:frames',()=>true);
   ipcMain.handle('native-rec:start', (_e, opts) => {
     nativeOpts = opts;
     return { ok: true, startedAtMs: Date.now() };
   });
-  ipcMain.handle('native-rec:stop-to-project', () => ({ id: 'mock', folderPath: '' }));
+  ipcMain.handle('native-rec:stop-to-project', () => ({ id: 'mock', folderPath: '', media: {} }));
+  ipcMain.handle('window:open-editor', () => true);
   ipcMain.handle('telemetry:start', (_e, b) => {
     telemetryBounds = b;
     return true;
   });
   ipcMain.handle('telemetry:stop', () => ({ version: 1, width: 1, height: 1, fps: 60, durationMs: 1000, cursor: [], clicks: [], keys: [] }));
-  ipcMain.on('tray:set-recording', () => {});
+  const phases = [];
+  ipcMain.on('recording:phase', (_e,next) => phases.push(next));
   ipcMain.on('region:set-recording-border', () => {});
   ipcMain.handle('settings:get', () => ({ settings: {}, hotkeyStatus: {} }));
 
@@ -75,11 +79,15 @@ app.whenReady().then(async () => {
     width: 900,
     height: 120,
     show: false,
-    webPreferences: { preload, contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, partition: 'recordme-area-test' },
   });
   await hudWin.loadFile(indexHtml, { query: { window: 'hud' } });
   await sleep(500);
 
+  // No actual devices needed in this isolated DPI test.
+  await hudWin.webContents.executeJavaScript(`document.querySelector('[title="Microphone enabled"]').click();
+    document.querySelector('[title="All desktop audio enabled"]').click();`);
+  await sleep(80);
   hudWin.webContents.send('recording:instant-start', {
     region: { x: 100, y: 50, width: 801, height: 451, viewportWidth: 1600, viewportHeight: 900, displayId: 1, scaleFactor: 1.25 },
   });
@@ -97,6 +105,7 @@ app.whenReady().then(async () => {
 
   hudWin.webContents.send('recording:stop-from-tray');
   await sleep(500);
+  check('Area capture confirms recording and saves once',phases.join(',') === 'preparing,starting,recording,saving,idle',JSON.stringify(phases));
 
   console.log(failures === 0 ? 'ALL AREA RECORD CHECKS PASSED' : `AREA RECORD CHECKS FAILED: ${failures}`);
   app.exit(failures === 0 ? 0 : 1);
