@@ -2,6 +2,10 @@
 
 All notable changes to **Recordme Studio** are documented in this file.
 
+## [1.3.3] - 2026-12-26
+### Fixed
+- **Region & screen "Source changed" error on Windows:** Resolved empty `display_id` values returned by Electron `desktopCapturer.getSources` for Windows displays across `electron/main.ts`, `src/windows/HudWindow.tsx`, and `electron/screenshots.ts`, with a permanent regression test in `tests/verify_area_record.cjs`.
+
 ## [1.3.2] - 2026-12-26
 ### Added
 - **In-app Windows updater (`electron/updater.ts`, `UpdateDialog.tsx`):** Background download, size + SHA-256 digest verification against GitHub Releases, recording/export safety guards, and explicit **Install and Close** Setup handoff from the tray, Studio header, or Settings.

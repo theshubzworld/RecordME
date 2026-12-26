@@ -588,7 +588,8 @@ export async function captureScreenshot(opts: {
 
   const picked = opts.mode === 'window'
     ? sources.find(s => s.id === opts.sourceId)
-    : sources.find(s => String(disp.id) === s.display_id);
+    : sources.find(s => s.display_id && String(disp.id) === s.display_id) ||
+      (displays.length === 1 && sources.length === 1 ? sources[0] : sources[displays.indexOf(disp)]);
 
   if (!picked || picked.thumbnail.isEmpty()) {
     throw new Error('Could not capture screen image — no capture source available.');

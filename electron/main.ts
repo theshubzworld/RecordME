@@ -1405,27 +1405,36 @@ function registerIpc() {
       'Windows Input Experience',
       'Settings',
     ]);
-    return sources
-      .filter((s) => {
-        if (!s.name || !s.name.trim()) return false;
-        if (s.name.startsWith('Recordme') || s.name.startsWith('Recodme')) return false;
-        if (ignoredTitles.has(s.name.trim())) return false;
-        const sz = s.thumbnail.getSize();
-        if (sz.width < 16 || sz.height < 16) return false;
-        return true;
-      })
-      .map((s) => {
-        const isScreen = s.id.startsWith('screen:');
-        const disp = displays.find((d) => String(d.id) === s.display_id);
-        return {
-          id: s.id,
-          name: s.name,
-          type: isScreen ? 'screen' : 'window',
-          thumbnailDataUrl: s.thumbnail.toDataURL(),
-          displayId: s.display_id,
-          bounds: disp?.bounds,
-        };
-      });
+    const filtered = sources.filter((s) => {
+      if (!s.name || !s.name.trim()) return false;
+      if (s.name.startsWith('Recordme') || s.name.startsWith('Recodme')) return false;
+      if (ignoredTitles.has(s.name.trim())) return false;
+      const sz = s.thumbnail.getSize();
+      if (sz.width < 16 || sz.height < 16) return false;
+      return true;
+    });
+    const screenSources = filtered.filter((s) => s.id.startsWith('screen:'));
+    return filtered.map((s) => {
+      const isScreen = s.id.startsWith('screen:');
+      let disp = s.display_id ? displays.find((d) => String(d.id) === s.display_id) : undefined;
+      if (isScreen && !disp) {
+        if (displays.length === 1 && screenSources.length === 1) {
+          disp = displays[0];
+        } else {
+          const match = /^screen:(\d+):/.exec(s.id);
+          const idx = match ? Number(match[1]) : screenSources.indexOf(s);
+          if (idx >= 0 && idx < displays.length) disp = displays[idx];
+        }
+      }
+      return {
+        id: s.id,
+        name: s.name,
+        type: isScreen ? 'screen' : 'window',
+        thumbnailDataUrl: s.thumbnail.toDataURL(),
+        displayId: disp ? String(disp.id) : s.display_id,
+        bounds: disp?.bounds,
+      };
+    });
   });
 
   ipcMain.handle('telemetry:start', (_e, bounds) => {

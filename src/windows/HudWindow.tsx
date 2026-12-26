@@ -322,9 +322,14 @@ export const HudWindow: React.FC = () => {
         chosen?.displayId ? Number(chosen.displayId) : primary?.id;
       const activeDisp = displayList.find(d => d.id === displayId) || (effectiveMode === 'window' ? primary : undefined);
       if (!activeDisp) throw new Error('Display unavailable. Choose a display again.');
+      const findScreenSource = (list: CaptureSource[], dispId: number) =>
+        list.find(s => s.type === 'screen' && s.displayId === String(dispId)) ||
+        (displayList.length === 1 && list.filter(s => s.type === 'screen').length === 1
+          ? list.find(s => s.type === 'screen')
+          : undefined);
       const targetSource = chosen ? fresh.find(s => s.id === chosen.id && s.type === chosen.type) :
-        fresh.find(s => s.type === 'screen' && s.displayId === String(activeDisp.id));
-      if (!targetSource || (effectiveMode === 'screen' && targetSource.displayId !== String(activeDisp.id)) || (effectiveMode === 'window' && (!chosen || chosen.name !== targetSource.name))) {
+        findScreenSource(fresh, activeDisp.id);
+      if (!targetSource || (effectiveMode === 'screen' && targetSource.displayId && targetSource.displayId !== String(activeDisp.id)) || (effectiveMode === 'window' && (!chosen || chosen.name !== targetSource.name))) {
         throw new Error('Source changed. Select the window or display again.');
       }
       if (effectiveMode === 'region') {
@@ -348,8 +353,7 @@ export const HudWindow: React.FC = () => {
 
       if (effectiveMode === 'region' && activeRegion) {
 
-        const screenSrc =
-          fresh.find((s) => s.type === 'screen' && String(activeDisp?.id) === s.displayId);
+        const screenSrc = findScreenSource(fresh, activeDisp.id);
         if (!screenSrc) throw new Error('Unable to find display for selected region');
         desktopSourceId = screenSrc.id;
         telemetryBounds = {
