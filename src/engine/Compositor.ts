@@ -547,7 +547,14 @@ function drawAnnotations(
     const y = ann.y * height;
     const w = ann.width * width;
     const h = ann.height * height;
+    const span = Math.max(100, ann.endMs - ann.startMs);
+    const fadeDur = Math.min(200, span * 0.25);
+    const fadeIn = fadeDur > 1 ? Math.min(1, (timeMs - ann.startMs) / fadeDur) : 1;
+    const fadeOut = fadeDur > 1 ? Math.min(1, (ann.endMs - timeMs) / fadeDur) : 1;
+    const annAlpha = Math.max(0, Math.min(1, Math.min(fadeIn, fadeOut)));
+    if (annAlpha <= 0.01) continue;
     ctx.save();
+    ctx.globalAlpha = annAlpha;
     if (ann.type === 'blur') {
       const blurPx = Math.max(6, Math.round((ann.blurStrength ?? 18) * scaleUnit));
       const pad = Math.min(48, blurPx * 2);

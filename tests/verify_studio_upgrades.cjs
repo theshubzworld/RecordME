@@ -54,7 +54,7 @@ function httpRpc(port, token, body) {
 
 (async () => {
   try {
-    const { computeOutputDimensions, getPlaybackRateAt } = bundleModule('src/engine/Compositor.ts');
+    const { computeOutputDimensions, getPlaybackRateAt, mapTimelineToSourceMs } = bundleModule('src/engine/Compositor.ts');
     const { planEdits, audioEdits } = bundleModule('shared/audioPlan.ts');
     const {
       detectHardwareH264Encoder,
@@ -65,6 +65,8 @@ function httpRpc(port, token, body) {
       finishH264ExportSession,
     } = bundleModule('electron/ffmpeg.ts');
     const { RecordmeMcpBridge } = bundleModule('electron/mcpBridge.ts');
+    const { extractVideoFramesForMcp, computeClickClustersAndIdle } = bundleModule('electron/mcpTools.ts');
+    const { duplicateProject, setProjectStorageOverrides } = bundleModule('electron/projects.ts');
 
     // 1. Native Resolution & Aspect Bounding-Box Tests (Phase 3)
     const nativeExact = computeOutputDimensions('native', 'native', 1001, 563);
@@ -79,24 +81,29 @@ function httpRpc(port, token, body) {
     assert.equal(tall1080.width, 450, 'Tall native aspect preserves exact aspect ratio');
     console.log('PASS [Phase 3]: Native resolution & bounding-box aspect math verified');
 
-    // 2. Multi-step & Custom Speed (0.25x - 8x) Tests (Phase 2)
+    // 2. Multi-step, Custom Speed (0.25x - 8x) & SpeedRegion.muteAudio Tests (Phase 2)
     const speedProj = {
       media: { durationMs: 10000 },
       clips: [{ id: 'c1', sourceStartMs: 0, sourceEndMs: 10000 }],
       trimRegions: [],
       speedRegions: [
-        { id: 's1', startMs: 1000, endMs: 5000, rate: 6 },
+        { id: 's1', startMs: 1000, endMs: 5000, rate: 6, muteAudio: true },
         { id: 's2', startMs: 5000, endMs: 9000, rate: 8 },
       ],
     };
     assert.equal(getPlaybackRateAt(speedProj, 2000), 6, 'Supports 6x playback rate');
     assert.equal(getPlaybackRateAt(speedProj, 6000), 8, 'Supports 8x playback rate');
+    assert.equal(mapTimelineToSourceMs(speedProj, 2000).muted, true, 'SpeedRegion.muteAudio mutes live preview playback');
+    assert.equal(mapTimelineToSourceMs(speedProj, 6000).muted, false, 'Unmuted SpeedRegion keeps live preview audio');
     const spans = planEdits(speedProj);
     assert.equal(spans.find((s) => s.timeline === 1000).rate, 6);
+    assert.equal(spans.find((s) => s.timeline === 1000).muted, true, 'SpeedRegion.muteAudio propagates muted=true to planEdits');
     assert.equal(spans.find((s) => s.timeline === 5000).rate, 8);
+    assert.equal(spans.find((s) => s.timeline === 5000).muted, false);
     const filters = audioEdits('[0:a]', 'sys', spans).join(';');
     assert.ok(filters.includes('atempo=2,atempo=2,atempo=2'), '8x speed chains three atempo=2 filters');
-    console.log('PASS [Phase 2]: Custom speed 0.25x-8x timeline & FFmpeg atempo chaining verified');
+    assert.ok(filters.includes('volume=0'), 'Muted speed region applies volume=0 in FFmpeg audio filtergraph');
+    console.log('PASS [Phase 2]: Custom speed 0.25x-8x, SpeedRegion.muteAudio & FFmpeg atempo chaining verified');
 
     // 3. Hardware Encoder Probe + Zero-IPC Direct FFmpeg Fast-Path Export (Phase 4)
     const detectedEnc = await detectHardwareH264Encoder();
@@ -205,9 +212,105 @@ function httpRpc(port, token, body) {
     bridge.stop();
     assert.ok(!fs.existsSync(bridgeFile), 'mcp-bridge.json removed cleanly on stop');
 
+    // 4b. MCP getStatus() asar -> app.asar.unpacked normalization
+    const asarBridge = new RecordmeMcpBridge({
+      appVersion: '1.4.2',
+      userDataDir: tmpDir,
+      mcpScriptPath: 'C:\\Program Files\\Recordme\\resources\\app.asar\\dist-electron\\recordme-mcp.cjs',
+      getEditorWindow: () => null,
+      ensureEditorWindow: async () => { throw new Error('no window'); },
+      mainHandler: async () => ({}),
+    });
+    assert.equal(
+      asarBridge.getStatus().mcpScriptPath,
+      'C:\\Program Files\\Recordme\\resources\\app.asar.unpacked\\dist-electron\\recordme-mcp.cjs',
+      'RecordmeMcpBridge.getStatus() normalizes app.asar to app.asar.unpacked'
+    );
+
+    // 4c. MCP v2 Vision (extractVideoFramesForMcp) & Telemetry Analysis (computeClickClustersAndIdle)
+    const inspected = await extractVideoFramesForMcp({
+      videoPath: synthIn,
+      startMs: 0,
+      endMs: 2800,
+      count: 3,
+      width: 320,
+    });
+    assert.equal(inspected.frames.length, 3, 'extractVideoFramesForMcp returns requested frame count');
+    assert.ok(inspected.frames.every((f) => f.mimeType === 'image/jpeg' && f.base64.length > 500), 'Every frame is valid JPEG base64');
+
+    const analysis = computeClickClustersAndIdle(
+      {
+        media: { durationMs: 20000 },
+        telemetry: {
+          clicks: [
+            { t: 1000, x: 0.2, y: 0.3, button: 'left' },
+            { t: 1800, x: 0.22, y: 0.31, button: 'left' },
+            { t: 12000, x: 0.8, y: 0.7, button: 'left' },
+          ],
+          keys: [],
+          cursor: [
+            { t: 0, x: 0.2, y: 0.3 },
+            { t: 1800, x: 0.22, y: 0.31 },
+            { t: 12000, x: 0.8, y: 0.7 },
+          ],
+        },
+      },
+      { minIdleMs: 5000, clusterGapMs: 2000 }
+    );
+    assert.equal(analysis.clickClusters.length, 2, 'Groups clicks within clusterGapMs into clusters');
+    assert.equal(analysis.clickClusters[0].count, 2);
+    assert.ok(analysis.idleRanges.some((r) => r.durationMs >= 9000), 'Detects cursor idle stretch between 1.8s and 12s');
+
+    // 4d. duplicateProject() skips transient temp files
+    const projRoot = path.join(tmpDir, 'projects-root');
+    fs.mkdirSync(projRoot, { recursive: true });
+    setProjectStorageOverrides({ projectsDir: projRoot });
+    const srcProjDir = path.join(projRoot, 'Demo.recodme');
+    fs.mkdirSync(srcProjDir, { recursive: true });
+    fs.writeFileSync(path.join(srcProjDir, 'screen.mp4'), 'fake-mp4');
+    fs.writeFileSync(path.join(srcProjDir, 'screen-video-only.mp4'), 'transient');
+    fs.writeFileSync(path.join(srcProjDir, 'recording-in-progress.json'), '{}');
+    fs.writeFileSync(path.join(srcProjDir, 'project.json.tmp'), '{}');
+    fs.writeFileSync(path.join(srcProjDir, 'seg-0.mp4'), 'transient');
+    fs.writeFileSync(path.join(srcProjDir, 'concat.txt'), 'transient');
+    fs.writeFileSync(
+      path.join(srcProjDir, 'project.json'),
+      JSON.stringify({
+        id: 'orig-1',
+        name: 'Demo',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        folderPath: srcProjDir,
+        media: { screenFile: path.join(srcProjDir, 'screen.mp4'), micFile: null, webcamFile: null, durationMs: 1000, width: 1920, height: 1080 },
+      })
+    );
+    const dup = duplicateProject(srcProjDir);
+    assert.ok(dup && fs.existsSync(path.join(dup.folderPath, 'screen.mp4')), 'duplicateProject copies real media');
+    assert.ok(!fs.existsSync(path.join(dup.folderPath, 'screen-video-only.mp4')), 'duplicateProject skips screen-video-only.mp4');
+    assert.ok(!fs.existsSync(path.join(dup.folderPath, 'recording-in-progress.json')), 'duplicateProject skips recording-in-progress.json');
+    assert.ok(!fs.existsSync(path.join(dup.folderPath, 'project.json.tmp')), 'duplicateProject skips project.json.tmp');
+    assert.ok(!fs.existsSync(path.join(dup.folderPath, 'seg-0.mp4')), 'duplicateProject skips seg-*.mp4');
+    assert.ok(!fs.existsSync(path.join(dup.folderPath, 'concat.txt')), 'duplicateProject skips concat.txt');
+
+    // 4e. Verify bundled recordme-mcp.cjs exposes all MCP v2 tools
     const mcpBundle = path.join(root, 'dist-electron', 'recordme-mcp.cjs');
     assert.ok(fs.existsSync(mcpBundle) && fs.statSync(mcpBundle).size > 10_000, 'Bundled dist-electron/recordme-mcp.cjs exists');
-    console.log('PASS [Phase 5]: MCP Bridge auth (401/200), lifecycle, and recordme-mcp.cjs bundle verified');
+    const mcpSource = fs.readFileSync(mcpBundle, 'utf8');
+    for (const toolName of [
+      'duplicate_project',
+      'rename_project',
+      'batch_edit_timeline',
+      'delete_timeline_items',
+      'update_cursor',
+      'set_in_out_range',
+      'set_captions',
+      'inspect_video_frames',
+      'analyze_recording',
+      'probe_export_size',
+    ]) {
+      assert.ok(mcpSource.includes(toolName), `recordme-mcp.cjs registers MCP v2 tool: ${toolName}`);
+    }
+    console.log('PASS [Phase 5]: MCP Bridge auth (401/200), asar path, MCP v2 vision/analysis/tools & duplicateProject hygiene verified');
 
     console.log('ALL STUDIO UPGRADE CHECKS PASSED');
   } finally {

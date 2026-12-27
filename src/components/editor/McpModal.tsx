@@ -13,10 +13,22 @@ interface McpStatus {
 }
 
 const TOOL_GROUPS = [
-  { name: 'Capture & OCR', tools: 'start_recording, stop_recording, capture_screenshot, extract_ocr_text, list_capture_sources' },
-  { name: 'Projects & Studio', tools: 'get_studio_status, list_projects, list_screenshots, open_project, save_project, get_project_state' },
-  { name: 'Timeline Editing', tools: 'split_clip, trim_clip, add_cut_range, apply_cut_ripple, add_zoom, add_speed_region, add_annotation, undo, redo' },
-  { name: 'Style, AI & Export', tools: 'apply_visual_preset, update_beautification, update_audio_settings, export_video' },
+  {
+    name: 'Studio & Projects',
+    tools: 'get_studio_status, list_projects, list_screenshots, open_project, duplicate_project, rename_project, get_project_state, save_project',
+  },
+  {
+    name: 'Capture, Vision & Analysis',
+    tools: 'list_capture_sources, start_recording, stop_recording, capture_screenshot, extract_ocr_text, inspect_video_frames, analyze_recording, capture_preview_frame',
+  },
+  {
+    name: 'Timeline & Batch Editing',
+    tools: 'batch_edit_timeline, split_clip, trim_clip, add_trim_cut, add_speed_region, update_speed_region, add_zoom, add_annotation, delete_item, delete_timeline_items, set_in_out_range, undo, redo',
+  },
+  {
+    name: 'Style, Captions & Export',
+    tools: 'update_beautification, update_cursor, set_captions, update_audio_settings, probe_export_size, export_video',
+  },
 ];
 
 export const McpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
@@ -135,7 +147,7 @@ export const McpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Control Recordme from Antigravity, Claude Desktop, Cursor, or any MCP client (24 tools)
+                Control Recordme from Antigravity, Claude Desktop, Cursor, or any MCP client (34 tools)
               </p>
             </div>
           </div>
@@ -208,7 +220,7 @@ export const McpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
           {/* Available Tool Groups */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Available MCP Tools (24)
+              Available MCP Tools (34)
             </div>
             <div className="grid grid-cols-2 gap-2">
               {TOOL_GROUPS.map((g) => (

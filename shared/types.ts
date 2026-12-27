@@ -106,6 +106,7 @@ export interface SpeedRegion {
   startMs: number;
   endMs: number;
   rate: number; // 0.25 .. 8.0
+  muteAudio?: boolean; // optionally silence audio during fast-forwarded waits/spinners
 }
 
 export interface WebcamSceneRegion {

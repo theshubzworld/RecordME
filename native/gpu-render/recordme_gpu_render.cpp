@@ -753,7 +753,7 @@ SamplerState linSmp : register(s0);
 cbuffer BlurAnnCB : register(b0) {
     float4 outDims;   // x=W, y=H, z=scaleUnit, w=blurPx
     float4 boxRect;   // x, y, w, h (pixels)
-    float4 radiusW;   // x=radiusPx, y=borderW, z=0, w=0
+    float4 radiusW;   // x=radiusPx, y=borderW, z=annAlpha, w=0
 };
 
 struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -796,7 +796,8 @@ float4 mainPS(VSOut inp) : SV_TARGET {
         float bMask = saturate(dist + bw + 1.0);
         rgb = lerp(rgb, float3(1.0, 1.0, 1.0), 0.16 * bMask);
     }
-    return float4(rgb, alpha);
+    float annAlpha = (radiusW.z > 0.0) ? saturate(radiusW.z) : 1.0;
+    return float4(rgb, alpha * annAlpha);
 }
 )";
 
@@ -1676,6 +1677,14 @@ static void drawD2DKeystrokeHud(
     }
 }
 
+static float computeAnnotationFadeAlpha(double startMs, double endMs, double timeMs) {
+    double span = std::max(1.0, endMs - startMs);
+    double fadeMs = std::min(200.0, span * 0.25);
+    double fadeIn = fadeMs > 1.0 ? std::clamp((timeMs - startMs) / fadeMs, 0.0, 1.0) : 1.0;
+    double fadeOut = fadeMs > 1.0 ? std::clamp((endMs - timeMs) / fadeMs, 0.0, 1.0) : 1.0;
+    return (float)std::min(fadeIn, fadeOut);
+}
+
 static void drawD2DTextAndArrowAnnotations(
     ID2D1DeviceContext* d2d,
     ID2D1Factory1* d2dFactory,
@@ -1689,6 +1698,8 @@ static void drawD2DTextAndArrowAnnotations(
     for (const auto& ann : job.annotations) {
         if (ann.type == 0) continue; // blur handled by HLSL
         if (timeMs < ann.startMs || timeMs > ann.endMs) continue;
+        float annAlpha = computeAnnotationFadeAlpha(ann.startMs, ann.endMs, timeMs);
+        if (annAlpha <= 0.01f) continue;
 
         float x = ann.x * (float)job.width;
         float y = ann.y * (float)job.height;
@@ -1699,9 +1710,9 @@ static void drawD2DTextAndArrowAnnotations(
             bool showPill = !ann.bgTransparent && ann.bgColor.a > 0.01f;
             if (showPill) {
                 D2D1_ROUNDED_RECT rr = D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 12.0f * scaleUnit, 12.0f * scaleUnit);
-                brush->SetColor(toD2D(ann.bgColor));
+                brush->SetColor(toD2D(ann.bgColor, annAlpha));
                 d2d->FillRoundedRectangle(rr, brush);
-                brush->SetColor(toD2D(ann.color));
+                brush->SetColor(toD2D(ann.color, annAlpha));
                 d2d->DrawRoundedRectangle(rr, brush, 2.0f * scaleUnit);
             }
             float fSize = std::max(12.0f, std::round(ann.fontSize * scaleUnit));
@@ -1715,7 +1726,7 @@ static void drawD2DTextAndArrowAnnotations(
                 D2D1_RECT_F tr = D2D1::RectF(x + 8.0f * scaleUnit, y, x + w - 8.0f * scaleUnit, y + h);
                 if (!showPill) {
                     float st = std::max(1.5f, fSize * 0.08f);
-                    brush->SetColor(D2D1::ColorF(0, 0, 0, 0.85f));
+                    brush->SetColor(D2D1::ColorF(0, 0, 0, 0.85f * annAlpha));
                     static const float dirs[8][2] = { {-1,0},{1,0},{0,-1},{0,1},{-0.7f,-0.7f},{0.7f,-0.7f},{-0.7f,0.7f},{0.7f,0.7f} };
                     for (int k = 0; k < 8; ++k) {
                         D2D1_RECT_F sr = D2D1::RectF(tr.left + dirs[k][0] * st, tr.top + dirs[k][1] * st,
@@ -1723,7 +1734,7 @@ static void drawD2DTextAndArrowAnnotations(
                         drawD2DTextInRect(d2d, dw, wt, tf.Get(), sr, brush);
                     }
                 }
-                brush->SetColor(toD2D(ann.color));
+                brush->SetColor(toD2D(ann.color, annAlpha));
                 drawD2DTextInRect(d2d, dw, wt, tf.Get(), tr, brush);
             }
         } else if (ann.type == 2 && d2dFactory) { // arrow
@@ -1735,7 +1746,7 @@ static void drawD2DTextAndArrowAnnotations(
             d2d->GetTransform(&saved);
             d2d->SetTransform(D2D1::Matrix3x2F::Rotation(ann.arrowAngle) * D2D1::Matrix3x2F::Translation(cx, cy) * saved);
 
-            brush->SetColor(toD2D(ann.color));
+            brush->SetColor(toD2D(ann.color, annAlpha));
             d2d->DrawLine(D2D1::Point2F(-len, 0.0f), D2D1::Point2F(len - headLen * 0.45f, 0.0f),
                 brush, std::max(3.5f, 5.5f * scaleUnit), roundStroke);
 
@@ -2532,6 +2543,8 @@ static int runRender(const RenderJob& job) {
                     ctx->PSSetShader(blurPs.Get(), nullptr, 0);
                     copiedSnap = true;
                 }
+                float blurAnnAlpha = computeAnnotationFadeAlpha(ann.startMs, ann.endMs, fr.tMs);
+                if (blurAnnAlpha <= 0.01f) continue;
                 D3D11_MAPPED_SUBRESOURCE mapped = {};
                 if (SUCCEEDED(ctx->Map(blurCb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
                     BlurAnnCB* cb = (BlurAnnCB*)mapped.pData;
@@ -2541,6 +2554,8 @@ static int runRender(const RenderJob& job) {
                     cb->boxRect[2] = ann.w * W; cb->boxRect[3] = ann.h * H;
                     cb->radiusW[0] = 10.0f * scaleUnit;
                     cb->radiusW[1] = std::max(1.0f, 1.5f * scaleUnit);
+                    cb->radiusW[2] = blurAnnAlpha;
+                    cb->radiusW[3] = 0.0f;
                     ctx->Unmap(blurCb.Get(), 0);
                 }
                 ID3D11ShaderResourceView* s = snapSrv.Get();

@@ -118,17 +118,20 @@ export function mapTimelineToSourceMs(
   const slots = getClipTimelineSlots(project);
   if (slots.length === 0) return { sourceMs: Math.max(0, timelineMs), clipId: 'clip-default', muted: false };
   const clamped = Math.max(0, Math.min(slots[slots.length - 1].timelineEndMs, timelineMs));
+  const speedMuted = project.speedRegions.some(
+    (sp) => sp.muteAudio && clamped >= sp.startMs && clamped <= sp.endMs
+  );
   for (const s of slots) {
     if (clamped >= s.timelineStartMs && clamped < s.timelineEndMs) {
       return {
         sourceMs: s.clip.sourceStartMs + (clamped - s.timelineStartMs),
         clipId: s.clip.id,
-        muted: Boolean(s.clip.muted),
+        muted: Boolean(s.clip.muted || speedMuted),
       };
     }
   }
   const last = slots[slots.length - 1];
-  return { sourceMs: last.clip.sourceEndMs, clipId: last.clip.id, muted: Boolean(last.clip.muted) };
+  return { sourceMs: last.clip.sourceEndMs, clipId: last.clip.id, muted: Boolean(last.clip.muted || speedMuted) };
 }
 
 export function isTimeTrimmed(project: RecodmeProject, timeMs: number): boolean {

@@ -289,7 +289,19 @@ export function duplicateProject(folderPath: string): RecodmeProject | null {
   const orig = loadProject(folderPath);
   if (!orig) return null;
   const { id, folderPath: destDir, title } = createProjectFolder(`${orig.name} Copy`);
-  fs.cpSync(folderPath, destDir, { recursive: true });
+  fs.mkdirSync(destDir, { recursive: true });
+  // Skip transient/leftover recording temp files so duplicates never waste hundreds of MB
+  for (const entry of fs.readdirSync(folderPath, { withFileTypes: true })) {
+    if (
+      entry.name === 'screen-video-only.mp4' ||
+      entry.name === 'recording-in-progress.json' ||
+      entry.name === 'project.json.tmp' ||
+      /^seg-\d+\.mp4$|^concat\.txt$/.test(entry.name)
+    ) {
+      continue;
+    }
+    fs.cpSync(path.join(folderPath, entry.name), path.join(destDir, entry.name), { recursive: true });
+  }
 
   const remapFile = (p: string | null) => {
     if (!p) return null;

@@ -71,8 +71,8 @@ Recordme sits quietly in your **Windows system tray** until you need it. One key
 
 ## 🚀 Quick start
 
-1. **Download** `Recordme Setup 1.4.2.exe` from the [latest release](https://github.com/theshubzworld/RecordME/releases/latest).
-   - **SHA256 (`Recordme Setup 1.4.2.exe`):** `ABCEA1E1C9102F2D70E7E9A8F3B0BF08F38FB71786B4D507B980A5DF657A1B7E`
+1. **Download** `Recordme Setup 1.4.3.exe` from the [latest release](https://github.com/theshubzworld/RecordME/releases/latest).
+   - **SHA256 (`Recordme Setup 1.4.3.exe`):** `DE84A7642126719E402F118C9014131F4424C1D977D75B4F880A37E1130DDE50`
 2. **Run the installer.** You can pick the install folder, and it adds Desktop and Start Menu shortcuts.
 3. **Close the window.** Recordme keeps running in the system tray, so your hotkeys stay ready.
 4. Press `PrtSc`, `Ctrl+Shift+A` or `Ctrl+Shift+V` from any app.

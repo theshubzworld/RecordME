@@ -60,7 +60,7 @@ export class RecordmeMcpBridge {
       host: this.host,
       port: this.port,
       bridgeFile: this.bridgeFile,
-      mcpScriptPath: this.mcpScriptPath,
+      mcpScriptPath: this.mcpScriptPath.replace(/app\.asar([/\\])/, 'app.asar.unpacked$1'),
     };
   }
 

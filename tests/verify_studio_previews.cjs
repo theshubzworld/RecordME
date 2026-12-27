@@ -75,6 +75,14 @@ app.whenReady().then(async () => {
   ]);
   ipcMain.handle('settings:get', () => ({ settings: { hotkeys: {} }, hotkeyStatus: {} }));
   ipcMain.handle('storage:get-dirs', () => ({ screenshotsDir: '', exportsDir: '', projectsDir: '' }));
+  ipcMain.handle('mcp:get-status', () => ({
+    enabled: true,
+    running: true,
+    host: '127.0.0.1',
+    port: 12345,
+    bridgeFile: '',
+    mcpScriptPath: '',
+  }));
 
   const win = new BrowserWindow({
     width: 1360,
@@ -85,14 +93,19 @@ app.whenReady().then(async () => {
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false },
   });
   await win.loadFile(indexHtml, { query: { window: 'editor' } });
-  await sleep(900);
-
-  const galleryInfo = await win.webContents.executeJavaScript(`(() => {
-    const g = document.querySelector('[data-home-preview-gallery]');
-    const imgs = g ? Array.from(g.querySelectorAll('img')).map(i => ({ complete: i.complete, nw: i.naturalWidth })) : [];
-    const cards = g ? g.children.length : 0;
-    return { hasGallery: Boolean(g), cards, imgs };
-  })()`);
+  let galleryInfo = { hasGallery: false, cards: 0, imgs: [] };
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await sleep(150);
+    galleryInfo = await win.webContents.executeJavaScript(`(() => {
+      const g = document.querySelector('[data-home-preview-gallery]');
+      const imgs = g ? Array.from(g.querySelectorAll('img')).map(i => ({ complete: i.complete, nw: i.naturalWidth })) : [];
+      const cards = g ? g.children.length : 0;
+      return { hasGallery: Boolean(g), cards, imgs };
+    })()`);
+    if (galleryInfo.hasGallery && galleryInfo.cards === 3 && galleryInfo.imgs.length === 2 && galleryInfo.imgs.every((i) => i.complete && i.nw > 0)) {
+      break;
+    }
+  }
   check('Studio Home renders Recent Captures visual gallery', galleryInfo.hasGallery && galleryInfo.cards === 3, JSON.stringify(galleryInfo));
   check('Screenshot thumbnails loaded real PNG pixels', galleryInfo.imgs.length === 2 && galleryInfo.imgs.every((i) => i.complete && i.nw > 0), JSON.stringify(galleryInfo.imgs));
 

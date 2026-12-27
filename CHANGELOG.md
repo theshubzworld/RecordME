@@ -2,6 +2,16 @@
 
 All notable changes to **Recordme Studio** are documented in this file.
 
+## [1.4.3] - 2026-12-27
+### Added
+- **Recordme MCP v2 (34 tools):** Added `inspect_video_frames` (multimodal frame sampling directly over MCP), `analyze_recording` (click clusters, cursor-idle stretches, and FFmpeg audio silence detection), `batch_edit_timeline` (atomic single-Undo multi-edit transactions), `delete_timeline_items`, `duplicate_project`, `rename_project`, `update_cursor`, `set_in_out_range`, `set_captions`, and `probe_export_size`, plus `targetSizeMb` (WhatsApp/Discord auto-fit), custom bitrate, `useInOutRange`, and `muteAudio` support on `export_video`, `add_speed_region`, `update_speed_region`, and `add_annotation`.
+- **Mute audio during fast-forwarded speed regions (`SpeedRegion.muteAudio`):** Added **"Mute audio during speed-up"** toggle in the Speed Inspector, mute badge on timeline speed bars, live preview muting, and FFmpeg `volume=0` export audio silencing for sped-up waits/spinners.
+- **Smooth `200 ms` annotation fades:** Added smooth fade-in and fade-out opacity transitions for `text`, `arrow`, and `blur` annotations across both live Canvas preview (`Compositor.ts`) and the Native D3D11/HLSL + Direct2D GPU exporter (`recordme-gpu-render.exe`).
+### Fixed
+- **Clean project duplication (`electron/projects.ts`):** `duplicateProject()` now filters out transient leftover files (`screen-video-only.mp4`, `recording-in-progress.json`, `project.json.tmp`, `seg-*.mp4`, `concat.txt`).
+- **Packaged MCP script path (`electron/mcpBridge.ts`):** `RecordmeMcpBridge.getStatus()` normalizes `app.asar` → `app.asar.unpacked` directly so status and setup config always point to the runnable unpacked MCP binary.
+- **Native GPU build script (`package.json`):** Fixed Windows shell quoting in `npm run build:native`.
+
 ## [1.4.2] - 2026-12-27
 ### Added
 - **ShutDaCut-grade timeline UX, Blade tool & multi-selection (`TimelineDock.tsx`, `editorStore.ts`):** Added `Select (V)` / `Blade (B)` tool switcher (hover razor guide + click-to-slice on clips, zooms, speeds, cuts, annotations, and webcam scenes), `Ctrl/Shift+Click` + rubber-band marquee box multi-selection, group drag move, atomic batch delete/undo, Magnet Snap toggle, In/Out export range (`I` / `O` / `Alt+X`), direct `+ Text` / `+ Arrow` toolbar buttons, per-clip sliced waveforms, right-click context menu, and high-contrast Light/Dark semantic track colors.

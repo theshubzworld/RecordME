@@ -59,6 +59,7 @@ import {
   runNativeGpuExport,
 } from './nativeGpuExport';
 import { RecordmeMcpBridge } from './mcpBridge';
+import { analyzeRecordingForMcp, extractVideoFramesForMcp } from './mcpTools';
 import { formatCuesAsSrt, runGroqWhisper } from './groqWhisper';
 import {
   captureFrozenDisplay,
@@ -2299,7 +2300,78 @@ if (!gotSingleLock) {
           if (img.isEmpty()) throw new Error('Could not decode image');
           return ocrEngine.recognizeNativeImage(img);
         }
-        return mcpBridge!.dispatchToRenderer(method, params, method === 'export_video' ? 600_000 : 60_000);
+        if (method === 'duplicate_project') {
+          let folderPath = String(params.folderPath || activeProjectPath || '');
+          if (!folderPath) {
+            try {
+              const st = (await mcpBridge!.dispatchToRenderer('get_project_state', {}, 15_000)) as { folderPath?: string };
+              folderPath = String(st?.folderPath || '');
+            } catch {
+              // ignore
+            }
+          }
+          if (!folderPath) throw new Error('No folderPath provided and no project is currently open.');
+          const cloned = duplicateProject(folderPath);
+          if (!cloned) throw new Error(`Could not duplicate project: ${folderPath}`);
+          activeProjectPath = cloned.folderPath;
+          const shouldOpen = params.open !== false;
+          if (shouldOpen) {
+            await mcpBridge!.dispatchToRenderer('open_project', { folderPath: cloned.folderPath }, 30_000);
+          }
+          return {
+            id: cloned.id,
+            name: cloned.name,
+            folderPath: cloned.folderPath,
+            opened: shouldOpen,
+          };
+        }
+        if (method === 'inspect_video_frames') {
+          let videoPath = params.videoPath ? String(params.videoPath) : '';
+          if (!videoPath) {
+            let folderPath = String(params.folderPath || activeProjectPath || '');
+            if (!folderPath) {
+              const st = (await mcpBridge!.dispatchToRenderer('get_project_state', {}, 15_000)) as {
+                folderPath?: string;
+                media?: { screenFile?: string };
+              };
+              if (st?.media?.screenFile) videoPath = st.media.screenFile;
+              else folderPath = String(st?.folderPath || '');
+            }
+            if (!videoPath && folderPath) {
+              const proj = loadProject(folderPath);
+              if (proj?.media?.screenFile) videoPath = proj.media.screenFile;
+            }
+          }
+          if (!videoPath) throw new Error('No videoPath provided and no project is currently open.');
+          return extractVideoFramesForMcp({
+            videoPath,
+            startMs: params.startMs !== undefined ? Number(params.startMs) : undefined,
+            endMs: params.endMs !== undefined ? Number(params.endMs) : undefined,
+            count: params.count !== undefined ? Number(params.count) : undefined,
+            width: params.width !== undefined ? Number(params.width) : undefined,
+          });
+        }
+        if (method === 'analyze_recording') {
+          let folderPath = String(params.folderPath || activeProjectPath || '');
+          if (!folderPath) {
+            const st = (await mcpBridge!.dispatchToRenderer('get_project_state', {}, 15_000)) as { folderPath?: string };
+            folderPath = String(st?.folderPath || '');
+          }
+          if (!folderPath) throw new Error('No folderPath provided and no project is currently open.');
+          const proj = loadProject(folderPath);
+          if (!proj) throw new Error(`Project not found: ${folderPath}`);
+          return analyzeRecordingForMcp(proj, {
+            minIdleMs: params.minIdleMs !== undefined ? Number(params.minIdleMs) : undefined,
+            minSilenceMs: params.minSilenceMs !== undefined ? Number(params.minSilenceMs) : undefined,
+            silenceNoiseDb: params.silenceNoiseDb !== undefined ? Number(params.silenceNoiseDb) : undefined,
+            clusterGapMs: params.clusterGapMs !== undefined ? Number(params.clusterGapMs) : undefined,
+          });
+        }
+        return mcpBridge!.dispatchToRenderer(
+          method,
+          params,
+          method === 'export_video' ? 600_000 : method === 'probe_export_size' ? 120_000 : 60_000
+        );
       },
     });
     void mcpBridge.start().catch((err) => console.error('[Recordme MCP] Bridge failed to start:', err));

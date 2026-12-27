@@ -42,7 +42,7 @@ export function planEdits(
       const speed = speeds.find(s => t >= s.startMs && t < s.endMs);
       if (inRange && !cuts.some(c => t >= c.startMs && t < c.endMs)) {
         const rate = Math.max(0.25, Math.min(8, speed?.rate || 1));
-        spans.push({timeline:t,from:clip.sourceStartMs + t - offset, to:clip.sourceStartMs + next - offset, rate, muted:Boolean(clip.muted)});
+        spans.push({timeline:t,from:clip.sourceStartMs + t - offset, to:clip.sourceStartMs + next - offset, rate, muted:Boolean(clip.muted || speed?.muteAudio)});
       }
       t = next;
     }

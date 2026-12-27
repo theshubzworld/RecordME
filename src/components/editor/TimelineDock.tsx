@@ -1086,7 +1086,10 @@ export const TimelineDock: React.FC = () => {
                         className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-sky-500/40 rounded-l"
                       />
                     )}
-                    <span className="text-[10px] font-bold truncate pointer-events-none">{sp.rate}×</span>
+                    <span className="text-[10px] font-bold truncate pointer-events-none flex items-center gap-1">
+                      {sp.muteAudio && <VolumeX className="w-2.5 h-2.5 shrink-0 opacity-80" />}
+                      {sp.rate}×
+                    </span>
                     {toolMode === 'select' && (
                       <div
                         onPointerDown={(e) => startRegionDrag(e, 'speed', sp.id, 'right', sp.startMs, sp.endMs)}

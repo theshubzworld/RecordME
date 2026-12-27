@@ -814,6 +814,12 @@ export const InspectorSidebar: React.FC = () => {
                     className="w-16 px-2 py-0.5 rounded bg-obsidian-950 border border-white/15 text-right font-mono text-xs text-white"
                   />
                 </div>
+                <Toggle
+                  label="Mute audio during speed-up"
+                  hint="Silence narration/mic & system sound while fast-forwarding waits"
+                  checked={Boolean(selectedSpeed.muteAudio)}
+                  onChange={(muteAudio) => updateSpeed(selectedSpeed.id, { muteAudio })}
+                />
               </section>
             )}
 
