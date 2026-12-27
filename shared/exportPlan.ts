@@ -118,7 +118,7 @@ export function mapTimelineToSourceMs(
   const slots = getClipTimelineSlots(project);
   if (slots.length === 0) return { sourceMs: Math.max(0, timelineMs), clipId: 'clip-default', muted: false };
   const clamped = Math.max(0, Math.min(slots[slots.length - 1].timelineEndMs, timelineMs));
-  const speedMuted = project.speedRegions.some(
+  const speedMuted = (project.speedRegions || []).some(
     (sp) => sp.muteAudio && clamped >= sp.startMs && clamped <= sp.endMs
   );
   for (const s of slots) {
@@ -282,16 +282,19 @@ function resolveRegionFocus(
   let fx = region.focusX;
   let fy = region.focusY;
   if (region.followCursor) {
-    const smoothPt = getCameraFollowPoint(project.telemetry.cursor, timeMs);
+    // Telemetry is indexed in source time — always map timelineMs -> sourceMs so
+    // followCursor stays locked to the rendered cursor after clip trims, splits, or ripple cuts.
+    const { sourceMs } = mapTimelineToSourceMs(project, timeMs);
+    const smoothPt = getCameraFollowPoint(project.telemetry.cursor, sourceMs);
     if (smoothPt) {
       const dx = smoothPt.x - fx;
       const dy = smoothPt.y - fy;
       const dist = Math.hypot(dx, dy);
-      const deadzone = 0.06;
+      const deadzone = 0.045;
       if (dist > deadzone) {
-        const pull = Math.min(1, (dist - deadzone) / 0.22);
-        fx = fx + dx * 0.78 * pull;
-        fy = fy + dy * 0.78 * pull;
+        const pull = Math.min(1, (dist - deadzone) / 0.18);
+        fx = fx + dx * 0.94 * pull;
+        fy = fy + dy * 0.94 * pull;
       }
     }
   }

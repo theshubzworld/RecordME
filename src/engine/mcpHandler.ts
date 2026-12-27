@@ -499,8 +499,19 @@ async function executeRendererMcpAction(method: string, params: Record<string, u
       const canvas = document.querySelector('canvas');
       if (!canvas) throw new Error('Preview canvas is not mounted');
       if (params.timeMs !== undefined) {
-        st.setCurrentTimeMs(Number(params.timeMs));
-        await new Promise((r) => setTimeout(r, 120));
+        const targetMs = Number(params.timeMs);
+        st.setCurrentTimeMs(targetMs);
+        // Wait for the backing <video> element to settle seek + 2 RAF frames so
+        // capture_preview_frame never snapshots a stale frame on long H.264 recordings.
+        const deadline = performance.now() + 1600;
+        await new Promise((r) => setTimeout(r, 40));
+        while (performance.now() < deadline) {
+          const videos = Array.from(document.querySelectorAll('video')).filter((v) => Boolean(v.src));
+          const allSettled = videos.every((v) => !v.seeking && v.readyState >= 2);
+          if (allSettled) break;
+          await new Promise((r) => setTimeout(r, 35));
+        }
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
       return {
         dataUrl: canvas.toDataURL('image/png'),

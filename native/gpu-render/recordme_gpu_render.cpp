@@ -2210,6 +2210,12 @@ static int runRender(const RenderJob& job) {
         VARIANT v;
         VariantInit(&v);
         v.vt = VT_UI4;
+        v.ulVal = (ULONG)eAVEncCommonRateControlMode_PeakConstrainedVBR;
+        codecApi->SetValue(&CODECAPI_AVEncCommonRateControlMode, &v);
+        v.ulVal = (ULONG)job.bitrateBps;
+        codecApi->SetValue(&CODECAPI_AVEncCommonMeanBitRate, &v);
+        v.ulVal = (ULONG)std::min<uint64_t>(150000000ULL, ((uint64_t)job.bitrateBps * 5ULL) / 4ULL);
+        codecApi->SetValue(&CODECAPI_AVEncCommonMaxBitRate, &v);
         v.ulVal = (ULONG)std::max(15, job.gopFrames);
         codecApi->SetValue(&CODECAPI_AVEncMPVGOPSize, &v);
         v.ulVal = (ULONG)std::clamp(job.qualityVsSpeed, 10, 100);

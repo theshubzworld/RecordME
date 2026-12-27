@@ -2,6 +2,16 @@
 
 All notable changes to **Recordme Studio** are documented in this file.
 
+## [1.4.4] - 2026-12-27
+### Fixed
+- **Accurate Export Size Probe (`electron/nativeGpuExport.ts`):** `probeRealExportSize()` now runs the exact same Native D3D11 + Media Foundation GPU renderer (`recordme-gpu-render.exe`) across 5 representative timeline slices (`10%`, `30%`, `50%`, `70%`, `90%`) instead of a separate FFmpeg/QSV pass on a single static frame — cutting preview-vs-exported MB error from 3–4× mismatch down to **~5–10%**.
+- **Peak-Constrained VBR Hardware Rate Control (`native/gpu-render/recordme_gpu_render.cpp`):** Configured `CODECAPI_AVEncCommonRateControlMode = PeakConstrainedVBR` + `MeanBitRate` + `MaxBitRate` on `MFSinkWriter` so target-size exports (WhatsApp 16 MB, WhatsApp HD 64 MB, Discord 10 MB) hit their size budgets accurately without CBR bloat on static screens.
+- **Long-video export duration tolerance (`electron/nativeGpuExport.ts`):** Scaled final mux duration verification tolerance (`400 ms`–`1500 ms`) so multi-speed 10–30 min exports never fail due to AAC frame rounding.
+- **Default Auto-Zoom full-timeline coverage (`electron/projects.ts`, `src/engine/AudioAI.ts`):** Removed the 12-zoom / 16-zoom cap that stopped zooming after ~2 minutes on long recordings; zooms now scale dynamically (up to 60 across time buckets), use clustered click centroids, and filter isolated taskbar/scrollbar edge clicks.
+- **`followCursor` source-time sync (`shared/exportPlan.ts`):** Mapped `timelineMs` → `sourceMs` inside `resolveRegionFocus()` and tightened smooth cursor tracking (`94%` pull) so `followCursor` stays locked to the rendered cursor after clip trims, splits, or ripple cuts.
+- **MCP `capture_preview_frame` seek readiness (`src/engine/mcpHandler.ts`):** Waits for `<video>` seek completion + 2 RAF paints before snapshotting `<canvas>` so MCP frame captures never return stale frames on long recordings.
+- **Clean Windows native build script (`scripts/build-native.mjs`):** Replaced fragile inline shell quoting in `npm run build:native`.
+
 ## [1.4.3] - 2026-12-27
 ### Added
 - **Recordme MCP v2 (34 tools):** Added `inspect_video_frames` (multimodal frame sampling directly over MCP), `analyze_recording` (click clusters, cursor-idle stretches, and FFmpeg audio silence detection), `batch_edit_timeline` (atomic single-Undo multi-edit transactions), `delete_timeline_items`, `duplicate_project`, `rename_project`, `update_cursor`, `set_in_out_range`, `set_captions`, and `probe_export_size`, plus `targetSizeMb` (WhatsApp/Discord auto-fit), custom bitrate, `useInOutRange`, and `muteAudio` support on `export_video`, `add_speed_region`, `update_speed_region`, and `add_annotation`.

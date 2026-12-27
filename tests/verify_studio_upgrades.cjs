@@ -54,7 +54,7 @@ function httpRpc(port, token, body) {
 
 (async () => {
   try {
-    const { computeOutputDimensions, getPlaybackRateAt, mapTimelineToSourceMs } = bundleModule('src/engine/Compositor.ts');
+    const { computeOutputDimensions, evaluateZoomState, getPlaybackRateAt, mapTimelineToSourceMs } = bundleModule('src/engine/Compositor.ts');
     const { planEdits, audioEdits } = bundleModule('shared/audioPlan.ts');
     const {
       detectHardwareH264Encoder,
@@ -66,7 +66,7 @@ function httpRpc(port, token, body) {
     } = bundleModule('electron/ffmpeg.ts');
     const { RecordmeMcpBridge } = bundleModule('electron/mcpBridge.ts');
     const { extractVideoFramesForMcp, computeClickClustersAndIdle } = bundleModule('electron/mcpTools.ts');
-    const { duplicateProject, setProjectStorageOverrides } = bundleModule('electron/projects.ts');
+    const { buildNewProject, duplicateProject, setProjectStorageOverrides } = bundleModule('electron/projects.ts');
 
     // 1. Native Resolution & Aspect Bounding-Box Tests (Phase 3)
     const nativeExact = computeOutputDimensions('native', 'native', 1001, 563);
@@ -311,6 +311,71 @@ function httpRpc(port, token, body) {
       assert.ok(mcpSource.includes(toolName), `recordme-mcp.cjs registers MCP v2 tool: ${toolName}`);
     }
     console.log('PASS [Phase 5]: MCP Bridge auth (401/200), asar path, MCP v2 vision/analysis/tools & duplicateProject hygiene verified');
+
+    // 5. Default Auto-Zoom Full-Duration Coverage & followCursor Source-Time Sync (v1.4.4)
+    const longClicks = [];
+    for (let sec = 5; sec <= 700; sec += 6) {
+      longClicks.push({ t: sec * 1000, x: 0.45, y: 0.5, button: 'left', kind: 'down' });
+    }
+    // Add an isolated corner/taskbar utility click that should be filtered out
+    longClicks.push({ t: 715000, x: 0.99, y: 0.98, button: 'left', kind: 'down' });
+    const autoProj = buildNewProject({
+      id: 'auto-zoom-test',
+      name: 'Auto Zoom Test',
+      folderPath: tmpDir,
+      screenFile: synthIn,
+      micFile: null,
+      webcamFile: null,
+      durationMs: 720000,
+      width: 1920,
+      height: 1080,
+      telemetry: { version: 1, width: 1920, height: 1080, fps: 30, durationMs: 720000, cursor: [], clicks: longClicks, keys: [] },
+    });
+    assert.ok(autoProj.zoomRegions.length > 12, `Long recording must generate >12 zooms across full timeline (got ${autoProj.zoomRegions.length})`);
+    assert.ok(autoProj.zoomRegions.some((z) => z.startMs > 600000), 'Auto-zooms must cover past the 10-minute mark');
+    assert.ok(!autoProj.zoomRegions.some((z) => z.focusX > 0.97 && z.focusY > 0.96), 'Isolated edge/taskbar click must not generate corner zoom');
+
+    // Verify followCursor uses sourceMs (timelineMs + clip.sourceStartMs), NOT raw timelineMs
+    const trimmedZoomProj = {
+      media: { durationMs: 20000, width: 1920, height: 1080 },
+      clips: [{ id: 'c1', sourceStartMs: 5000, sourceEndMs: 20000 }],
+      trimRegions: [],
+      speedRegions: [],
+      zoomRegions: [
+        {
+          id: 'z-follow',
+          startMs: 0,
+          endMs: 10000,
+          scale: 2.0,
+          focusX: 0.2,
+          focusY: 0.2,
+          mode: 'auto',
+          easing: 'linear',
+          inDurationMs: 100,
+          outDurationMs: 100,
+          followCursor: true,
+        },
+      ],
+      telemetry: {
+        version: 1,
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        durationMs: 20000,
+        // At timelineMs=2000 (wrong!), cursor is at (0.1, 0.1). At sourceMs=7000 (right!), cursor is at (0.85, 0.80).
+        cursor: [
+          { t: 0, x: 0.1, y: 0.1, visible: true },
+          { t: 4500, x: 0.1, y: 0.1, visible: true },
+          { t: 5500, x: 0.85, y: 0.8, visible: true },
+          { t: 10000, x: 0.85, y: 0.8, visible: true },
+        ],
+        clicks: [],
+        keys: [],
+      },
+    };
+    const zState = evaluateZoomState(trimmedZoomProj, 2000);
+    assert.ok(zState.focusX > 0.7 && zState.focusY > 0.65, `followCursor must track sourceMs=7000 (~0.85,0.80), got (${zState.focusX.toFixed(2)}, ${zState.focusY.toFixed(2)})`);
+    console.log('PASS [Phase 6]: Full-duration auto-zoom coverage, edge-click filtering & trimmed followCursor sourceMs sync verified');
 
     console.log('ALL STUDIO UPGRADE CHECKS PASSED');
   } finally {

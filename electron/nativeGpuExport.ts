@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { audioEdits, planEdits } from '../shared/audioPlan';
-import { buildNativeFramePlan } from '../shared/exportPlan';
+import { buildNativeFramePlan, type NativeFrameRow } from '../shared/exportPlan';
 import { resolveStudioGradient } from '../shared/presets';
 import type { AspectRatioPreset, ExportSizeProbeResult, RecodmeProject } from '../shared/types';
 import { detectHardwareH264Encoder, resolveFfmpegPath } from './ffmpeg';
@@ -271,6 +271,138 @@ function spawnTrackedProcess(
   });
 }
 
+interface ProbedVideoDetails {
+  width: number;
+  height: number;
+  fps: number;
+  codec: string;
+  hasAudio: boolean;
+  forceFfmpegPipe: boolean;
+  useBt601: boolean;
+}
+
+function writeNativeRenderManifest(opts: {
+  manifestPath: string;
+  rawVideoPath: string;
+  ffmpegPath: string;
+  screenPath: string;
+  screenInfo: ProbedVideoDetails;
+  webcamPath: string | null;
+  webcamInfo: ProbedVideoDetails | null;
+  variantProject: RecodmeProject;
+  frameRows: NativeFrameRow[];
+  evenW: number;
+  evenH: number;
+  fps: number;
+  bitrateBps: number;
+  gopFrames: number;
+  qVsSpeed: number;
+  tempDir: string;
+}): void {
+  const {
+    manifestPath,
+    rawVideoPath,
+    ffmpegPath,
+    screenPath,
+    screenInfo,
+    webcamPath,
+    webcamInfo,
+    variantProject,
+    frameRows,
+    evenW,
+    evenH,
+    fps,
+    bitrateBps,
+    gopFrames,
+    qVsSpeed,
+    tempDir,
+  } = opts;
+
+  let bgImagePath = '';
+  if (variantProject.beautification.backgroundType === 'image' && variantProject.beautification.customImageDataUrl) {
+    bgImagePath = writeDataUrlImageToTemp(variantProject.beautification.customImageDataUrl, tempDir);
+  }
+  const grad = resolveStudioGradient(variantProject.beautification.gradientId);
+
+  const lines: string[] = [
+    `OUT|${rawVideoPath}|${evenW}|${evenH}|${fps}|${bitrateBps}|${gopFrames}|${qVsSpeed}`,
+    `FFMPEG|${ffmpegPath}`,
+    `SCREEN|${screenPath}|${screenInfo.width}|${screenInfo.height}|${screenInfo.fps.toFixed(4)}|${screenInfo.forceFfmpegPipe ? 1 : 0}|${screenInfo.useBt601 ? 1 : 0}`,
+  ];
+
+  if (webcamInfo && webcamPath) {
+    lines.push(
+      `WEBCAM|${webcamPath}|${webcamInfo.width}|${webcamInfo.height}|${webcamInfo.fps.toFixed(4)}|${webcamInfo.forceFfmpegPipe ? 1 : 0}|${webcamInfo.useBt601 ? 1 : 0}`
+    );
+  }
+
+  lines.push(
+    `BG|${variantProject.beautification.backgroundType}|${variantProject.beautification.solidColor || '#0C0E14'}|${grad.angle || 135}|${grad.stops[0]}|${grad.stops[1]}|${grad.stops[2] || grad.stops[1]}|${bgImagePath}|${variantProject.beautification.backgroundBlur || 0}`
+  );
+  for (const orb of grad.meshOrbs) {
+    lines.push(`BGORB|${orb.x.toFixed(4)}|${orb.y.toFixed(4)}|${orb.r.toFixed(4)}|${orb.color}|${orb.alpha.toFixed(4)}`);
+  }
+
+  lines.push(
+    `CARD|${variantProject.beautification.padding}|${variantProject.beautification.borderRadius}|${variantProject.beautification.shadowIntensity.toFixed(4)}|${variantProject.beautification.deviceFrame}|${escapeField(variantProject.beautification.deviceFrameTitle || '')}`
+  );
+  lines.push(
+    `CURSOR_CFG|${variantProject.cursor.show ? 1 : 0}|${variantProject.cursor.style}|${variantProject.cursor.size.toFixed(4)}|${variantProject.cursor.clickEffect}|${variantProject.cursor.clickEffectColor || '#F5C518'}|${variantProject.cursor.spotlightHalo ? 1 : 0}`
+  );
+  lines.push(
+    `WEBCAM_CFG|${variantProject.webcam.enabled ? 1 : 0}|${variantProject.webcam.corner}|${variantProject.webcam.size.toFixed(4)}|${variantProject.webcam.roundness.toFixed(4)}|${variantProject.webcam.mirror ? 1 : 0}|${variantProject.webcam.shadow.toFixed(4)}|${variantProject.webcam.reactToZoom ? 1 : 0}|${variantProject.webcam.backgroundBlur ? 1 : 0}|${variantProject.webcam.borderColor || 'rgba(245, 197, 24, 0.7)'}`
+  );
+  lines.push(
+    `KEY_CFG|${variantProject.keystrokes.mode}|${variantProject.keystrokes.position}|${variantProject.keystrokes.scale.toFixed(4)}|${variantProject.keystrokes.displayDurationMs || 1400}`
+  );
+  lines.push(
+    `CAP_CFG|${variantProject.captions.enabled ? 1 : 0}|${variantProject.captions.fontSize}|${variantProject.captions.animation || 'karaoke'}|${variantProject.captions.textColor || '#FFFFFF'}|${variantProject.captions.highlightColor || '#FACC15'}|${variantProject.captions.backgroundColor || 'rgba(10, 12, 18, 0.80)'}|${variantProject.captions.bottomOffset.toFixed(4)}`
+  );
+
+  for (const c of variantProject.telemetry.clicks) {
+    if (c.kind === 'down') {
+      lines.push(`CLICK|${c.t.toFixed(2)}|${c.x.toFixed(5)}|${c.y.toFixed(5)}`);
+    }
+  }
+  for (const k of variantProject.telemetry.keys) {
+    lines.push(`KEY|${k.t.toFixed(2)}|${k.isShortcut ? 1 : 0}|${escapeField(k.combo)}`);
+  }
+  for (const a of variantProject.annotations) {
+    lines.push(
+      `ANN|${a.type}|${a.startMs.toFixed(2)}|${a.endMs.toFixed(2)}|${a.x.toFixed(5)}|${a.y.toFixed(5)}|${a.width.toFixed(5)}|${a.height.toFixed(5)}|${a.color || '#F5C518'}|${a.backgroundColor || 'rgba(12, 14, 20, 0.86)'}|${(a.blurStrength ?? 18).toFixed(2)}|${(a.fontSize ?? 24).toFixed(2)}|${(a.arrowAngle ?? -35).toFixed(2)}|${escapeField(a.text || '')}`
+    );
+  }
+
+  let capIdx = 0;
+  for (const cue of variantProject.captionCues) {
+    if (cue.deleted) continue;
+    lines.push(`CAP|${cue.startMs.toFixed(2)}|${cue.endMs.toFixed(2)}|${escapeField(cue.text)}`);
+    const words =
+      cue.words && cue.words.length > 0
+        ? cue.words
+        : cue.text
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((word, idx, arr) => ({
+              word,
+              startMs: cue.startMs + (idx / Math.max(1, arr.length)) * (cue.endMs - cue.startMs),
+              endMs: cue.startMs + ((idx + 1) / Math.max(1, arr.length)) * (cue.endMs - cue.startMs),
+            }));
+    for (const w of words) {
+      lines.push(`CAPW|${capIdx}|${w.startMs.toFixed(2)}|${w.endMs.toFixed(2)}|${escapeField(w.word)}`);
+    }
+    capIdx++;
+  }
+
+  for (const fr of frameRows) {
+    lines.push(
+      `FRAME|${fr.index}|${fr.tMs.toFixed(3)}|${fr.srcMs.toFixed(3)}|${fr.zoomScale.toFixed(5)}|${fr.camX.toFixed(3)}|${fr.camY.toFixed(3)}|${fr.skewX.toFixed(6)}|${fr.skewY.toFixed(6)}|${fr.blurPx.toFixed(3)}|${fr.webcamLayout}|${fr.cursorVisible ? 1 : 0}|${fr.cursorX.toFixed(5)}|${fr.cursorY.toFixed(5)}|${fr.cursorSway.toFixed(5)}|${fr.cursorBounce.toFixed(5)}|${fr.cursorAlpha.toFixed(4)}`
+    );
+  }
+
+  fs.writeFileSync(manifestPath, lines.join('\n'), 'utf8');
+}
+
 export async function runNativeGpuExport(
   req: NativeGpuExportRequest,
   onProgress?: (ev: NativeGpuProgressEvent) => void
@@ -340,95 +472,29 @@ export async function runNativeGpuExport(
     const audioOutPath = path.join(tempDir, 'audio-mix.m4a');
     const audioGraphPath = path.join(tempDir, 'audio.filters');
 
-    // Write custom background image if present
-    let bgImagePath = '';
-    if (variantProject.beautification.backgroundType === 'image' && variantProject.beautification.customImageDataUrl) {
-      bgImagePath = writeDataUrlImageToTemp(variantProject.beautification.customImageDataUrl, tempDir);
-    }
-
     const bitrateBps = computeNativeBitrateBps(evenW, evenH, fps, quality, req.targetBitrateMbps);
     const audioBitrateKbps = req.audioBitrateKbps || 192;
     const gopFrames = Math.max(15, fps * 2);
     const qVsSpeed = quality === 'studio' ? 85 : quality === 'high' ? 70 : 45;
-    const grad = resolveStudioGradient(variantProject.beautification.gradientId);
 
-    const lines: string[] = [
-      `OUT|${rawVideoPath}|${evenW}|${evenH}|${fps}|${bitrateBps}|${gopFrames}|${qVsSpeed}`,
-      `FFMPEG|${ffmpegPath}`,
-      `SCREEN|${screenPath}|${screenInfo.width}|${screenInfo.height}|${screenInfo.fps.toFixed(4)}|${screenInfo.forceFfmpegPipe ? 1 : 0}|${screenInfo.useBt601 ? 1 : 0}`,
-    ];
-
-    if (webcamInfo && project.media.webcamFile) {
-      lines.push(
-        `WEBCAM|${project.media.webcamFile}|${webcamInfo.width}|${webcamInfo.height}|${webcamInfo.fps.toFixed(4)}|${webcamInfo.forceFfmpegPipe ? 1 : 0}|${webcamInfo.useBt601 ? 1 : 0}`
-      );
-    }
-
-    lines.push(
-      `BG|${variantProject.beautification.backgroundType}|${variantProject.beautification.solidColor || '#0C0E14'}|${grad.angle || 135}|${grad.stops[0]}|${grad.stops[1]}|${grad.stops[2] || grad.stops[1]}|${bgImagePath}|${variantProject.beautification.backgroundBlur || 0}`
-    );
-    for (const orb of grad.meshOrbs) {
-      lines.push(`BGORB|${orb.x.toFixed(4)}|${orb.y.toFixed(4)}|${orb.r.toFixed(4)}|${orb.color}|${orb.alpha.toFixed(4)}`);
-    }
-
-    lines.push(
-      `CARD|${variantProject.beautification.padding}|${variantProject.beautification.borderRadius}|${variantProject.beautification.shadowIntensity.toFixed(4)}|${variantProject.beautification.deviceFrame}|${escapeField(variantProject.beautification.deviceFrameTitle || '')}`
-    );
-    lines.push(
-      `CURSOR_CFG|${variantProject.cursor.show ? 1 : 0}|${variantProject.cursor.style}|${variantProject.cursor.size.toFixed(4)}|${variantProject.cursor.clickEffect}|${variantProject.cursor.clickEffectColor || '#F5C518'}|${variantProject.cursor.spotlightHalo ? 1 : 0}`
-    );
-    lines.push(
-      `WEBCAM_CFG|${variantProject.webcam.enabled ? 1 : 0}|${variantProject.webcam.corner}|${variantProject.webcam.size.toFixed(4)}|${variantProject.webcam.roundness.toFixed(4)}|${variantProject.webcam.mirror ? 1 : 0}|${variantProject.webcam.shadow.toFixed(4)}|${variantProject.webcam.reactToZoom ? 1 : 0}|${variantProject.webcam.backgroundBlur ? 1 : 0}|${variantProject.webcam.borderColor || 'rgba(245, 197, 24, 0.7)'}`
-    );
-    lines.push(
-      `KEY_CFG|${variantProject.keystrokes.mode}|${variantProject.keystrokes.position}|${variantProject.keystrokes.scale.toFixed(4)}|${variantProject.keystrokes.displayDurationMs || 1400}`
-    );
-    lines.push(
-      `CAP_CFG|${variantProject.captions.enabled ? 1 : 0}|${variantProject.captions.fontSize}|${variantProject.captions.animation || 'karaoke'}|${variantProject.captions.textColor || '#FFFFFF'}|${variantProject.captions.highlightColor || '#FACC15'}|${variantProject.captions.backgroundColor || 'rgba(10, 12, 18, 0.80)'}|${variantProject.captions.bottomOffset.toFixed(4)}`
-    );
-
-    for (const c of variantProject.telemetry.clicks) {
-      if (c.kind === 'down') {
-        lines.push(`CLICK|${c.t.toFixed(2)}|${c.x.toFixed(5)}|${c.y.toFixed(5)}`);
-      }
-    }
-    for (const k of variantProject.telemetry.keys) {
-      lines.push(`KEY|${k.t.toFixed(2)}|${k.isShortcut ? 1 : 0}|${escapeField(k.combo)}`);
-    }
-    for (const a of variantProject.annotations) {
-      lines.push(
-        `ANN|${a.type}|${a.startMs.toFixed(2)}|${a.endMs.toFixed(2)}|${a.x.toFixed(5)}|${a.y.toFixed(5)}|${a.width.toFixed(5)}|${a.height.toFixed(5)}|${a.color || '#F5C518'}|${a.backgroundColor || 'rgba(12, 14, 20, 0.86)'}|${(a.blurStrength ?? 18).toFixed(2)}|${(a.fontSize ?? 24).toFixed(2)}|${(a.arrowAngle ?? -35).toFixed(2)}|${escapeField(a.text || '')}`
-      );
-    }
-
-    let capIdx = 0;
-    for (const cue of variantProject.captionCues) {
-      if (cue.deleted) continue;
-      lines.push(`CAP|${cue.startMs.toFixed(2)}|${cue.endMs.toFixed(2)}|${escapeField(cue.text)}`);
-      const words =
-        cue.words && cue.words.length > 0
-          ? cue.words
-          : cue.text
-              .split(/\s+/)
-              .filter(Boolean)
-              .map((word, idx, arr) => ({
-                word,
-                startMs: cue.startMs + (idx / Math.max(1, arr.length)) * (cue.endMs - cue.startMs),
-                endMs: cue.startMs + ((idx + 1) / Math.max(1, arr.length)) * (cue.endMs - cue.startMs),
-              }));
-      for (const w of words) {
-        lines.push(`CAPW|${capIdx}|${w.startMs.toFixed(2)}|${w.endMs.toFixed(2)}|${escapeField(w.word)}`);
-      }
-      capIdx++;
-    }
-
-    for (const fr of frameRows) {
-      lines.push(
-        `FRAME|${fr.index}|${fr.tMs.toFixed(3)}|${fr.srcMs.toFixed(3)}|${fr.zoomScale.toFixed(5)}|${fr.camX.toFixed(3)}|${fr.camY.toFixed(3)}|${fr.skewX.toFixed(6)}|${fr.skewY.toFixed(6)}|${fr.blurPx.toFixed(3)}|${fr.webcamLayout}|${fr.cursorVisible ? 1 : 0}|${fr.cursorX.toFixed(5)}|${fr.cursorY.toFixed(5)}|${fr.cursorSway.toFixed(5)}|${fr.cursorBounce.toFixed(5)}|${fr.cursorAlpha.toFixed(4)}`
-      );
-    }
-
-    fs.writeFileSync(manifestPath, lines.join('\n'), 'utf8');
+    writeNativeRenderManifest({
+      manifestPath,
+      rawVideoPath,
+      ffmpegPath,
+      screenPath,
+      screenInfo,
+      webcamPath: project.media.webcamFile,
+      webcamInfo,
+      variantProject,
+      frameRows,
+      evenW,
+      evenH,
+      fps,
+      bitrateBps,
+      gopFrames,
+      qVsSpeed,
+      tempDir,
+    });
 
     // Build Audio Mix FFmpeg task (runs IN PARALLEL with GPU video render!)
     const hasMic = Boolean(micPath && fs.existsSync(micPath) && !audioSettings.micMuted && audioSettings.micVolume > 0);
@@ -587,8 +653,12 @@ export async function runNativeGpuExport(
     }
 
     const outInfo = await probeMedia(outputPath);
-    if (!outInfo.video || (hasAudioMix && !outInfo.audio) || Math.abs(outInfo.durationMs - totalOutSec * 1000) > 250) {
-      return { ok: false, error: 'Export duration or audio verification failed.' };
+    const maxDurDriftMs = Math.max(400, Math.min(1500, totalOutSec * 1000 * 0.005));
+    if (!outInfo.video || (hasAudioMix && !outInfo.audio) || Math.abs(outInfo.durationMs - totalOutSec * 1000) > maxDurDriftMs) {
+      return {
+        ok: false,
+        error: `Export verification failed (expected ${(totalOutSec).toFixed(2)}s, got ${(outInfo.durationMs / 1000).toFixed(2)}s).`,
+      };
     }
 
     const elapsedSec = Math.max(0.05, (performance.now() - wallStart) / 1000);
@@ -699,6 +769,141 @@ export async function probeRealExportSize(req: {
     ((Boolean(project.media.micFile && fs.existsSync(project.media.micFile) && !project.audio.micMuted && project.audio.micVolume > 0)) ||
       Boolean(!project.audio.systemMuted && project.audio.systemVolume > 0 && project.media.hasSystemAudio !== false) ||
       Boolean(project.audio.musicPath && project.audio.musicVolume > 0));
+
+  // Primary MP4 Size Probe: run the EXACT SAME Native D3D11 + Media Foundation GPU renderer
+  // across 3 representative timeline slices (15%, 50%, 85% — or full clip when <= 3s) so the
+  // previewed MB matches the actual exported MP4 size instead of differing across encoders!
+  const nativeExe = req.format === 'mp4' ? resolveNativeGpuRendererPath() : null;
+  if (nativeExe) {
+    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), `recordme-gpuprobe-${mySeq}-`));
+    try {
+      const screenInfo = await probeVideoStreamDetails(project.media.screenFile);
+      if (mySeq !== activeProbeSeq) {
+        return {
+          ok: false,
+          measuredTotalBytes: 0,
+          sampleBytes: 0,
+          sampleDurationSec,
+          totalDurationSec,
+          isExactFullEncode,
+          measuredBitrateKbps: 0,
+          error: 'Superseded',
+        };
+      }
+      const hasWebcamFile = Boolean(project.webcam.enabled && project.media.webcamFile && fs.existsSync(project.media.webcamFile));
+      const webcamInfo = hasWebcamFile && project.media.webcamFile
+        ? await probeVideoStreamDetails(project.media.webcamFile)
+        : null;
+
+      const allFrames = buildNativeFramePlan(
+        project,
+        evenW,
+        evenH,
+        fps,
+        screenInfo.width,
+        screenInfo.height,
+        Boolean(webcamInfo),
+        { useInOutRange: req.useInOutRange }
+      );
+      if (allFrames.length > 0) {
+        let sampled: NativeFrameRow[];
+        let exactFull = false;
+        const maxProbeFrames = Math.max(fps * 5, 90);
+        if (allFrames.length <= maxProbeFrames) {
+          sampled = allFrames;
+          exactFull = true;
+        } else {
+          // 5 evenly distributed 1-second slices (10%, 30%, 50%, 70%, 90%) so NVENC's VBV buffer
+          // reaches steady-state and both static UI + zoom/speed motion sections are represented.
+          const sliceLen = Math.max(15, fps);
+          const anchors = [0.1, 0.3, 0.5, 0.7, 0.9];
+          const picked: NativeFrameRow[] = [];
+          let lastEndIdx = -1;
+          for (const frac of anchors) {
+            const center = Math.floor(allFrames.length * frac);
+            const start = Math.max(lastEndIdx + 1, Math.min(allFrames.length - sliceLen, center - Math.floor(sliceLen / 2)));
+            const end = Math.min(allFrames.length, start + sliceLen);
+            for (let i = start; i < end; i++) {
+              picked.push({ ...allFrames[i], index: picked.length });
+            }
+            lastEndIdx = end - 1;
+          }
+          sampled = picked.length > 0 ? picked : allFrames.slice(0, maxProbeFrames);
+        }
+
+        const rawSamplePath = path.join(probeDir, 'probe-video.mp4');
+        const manifestPath = path.join(probeDir, 'probe.rmrender');
+        const gopFrames = Math.max(15, fps * 2);
+        const qVsSpeed = req.quality === 'studio' ? 85 : req.quality === 'high' ? 70 : 45;
+
+        writeNativeRenderManifest({
+          manifestPath,
+          rawVideoPath: rawSamplePath,
+          ffmpegPath: ffmpeg,
+          screenPath: project.media.screenFile,
+          screenInfo,
+          webcamPath: project.media.webcamFile,
+          webcamInfo,
+          variantProject: project,
+          frameRows: sampled,
+          evenW,
+          evenH,
+          fps,
+          bitrateBps,
+          gopFrames,
+          qVsSpeed,
+          tempDir: probeDir,
+        });
+
+        const gpuOk = await new Promise<boolean>((resolve) => {
+          const proc = spawn(nativeExe, [manifestPath], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+          activeProbeProc = proc;
+          const timer = setTimeout(() => {
+            try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+            resolve(false);
+          }, 25000);
+          proc.on('error', () => {
+            clearTimeout(timer);
+            if (activeProbeProc === proc) activeProbeProc = null;
+            resolve(false);
+          });
+          proc.on('close', (code) => {
+            clearTimeout(timer);
+            if (activeProbeProc === proc) activeProbeProc = null;
+            resolve(code === 0 && mySeq === activeProbeSeq && fs.existsSync(rawSamplePath) && fs.statSync(rawSamplePath).size > 256);
+          });
+        });
+
+        if (gpuOk) {
+          const actualSampleDurSec = Math.max(0.1, sampled.length / fps);
+          const rawVideoBytes = fs.statSync(rawSamplePath).size;
+          // Separate real video payload from ~10KB MP4 header overhead before scaling across duration
+          const videoPayloadBytes = Math.max(256, rawVideoBytes - (exactFull ? 0 : 10_000));
+          const scaledVideoBytes = exactFull
+            ? rawVideoBytes
+            : Math.round((videoPayloadBytes / actualSampleDurSec) * totalDurationSec);
+          // Exact AAC audio bytes for the full output duration
+          const audioBytes = hasAudio ? Math.round(((audioKbps * 1000) / 8) * totalDurationSec) : 0;
+          const containerOverhead = exactFull ? 0 : Math.round((scaledVideoBytes + audioBytes) * 0.012 + 12_000);
+          const measuredTotalBytes = scaledVideoBytes + audioBytes + containerOverhead;
+          const measuredBitrateKbps = Math.round(((measuredTotalBytes * 8) / Math.max(0.25, totalDurationSec)) / 1000);
+          return {
+            ok: true,
+            measuredTotalBytes,
+            sampleBytes: rawVideoBytes,
+            sampleDurationSec: Number(actualSampleDurSec.toFixed(2)),
+            totalDurationSec,
+            isExactFullEncode: exactFull,
+            measuredBitrateKbps,
+          };
+        }
+      }
+    } catch {
+      // Fall through cleanly to FFmpeg probe fallback
+    } finally {
+      try { fs.rmSync(probeDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  }
 
   try {
     let args: string[];

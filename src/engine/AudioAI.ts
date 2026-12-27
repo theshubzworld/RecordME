@@ -146,35 +146,67 @@ export async function analyzeAudioForSilences(
  */
 export function generateSmartZooms(telemetry: RecordingTelemetry, durationMs: number): ZoomRegion[] {
   const clicks = telemetry.clicks.filter((c) => c.kind === 'down');
-  const zooms: ZoomRegion[] = [];
-  let lastEnd = -1000;
+  const isEdge = (x: number, y: number) => x < 0.03 || x > 0.97 || y < 0.03 || y > 0.96;
 
+  type Cluster = {
+    startMs: number;
+    endMs: number;
+    sumX: number;
+    sumY: number;
+    count: number;
+    allEdge: boolean;
+  };
+  const clusters: Cluster[] = [];
   for (const click of clicks) {
     const startMs = Math.max(0, click.t - 320);
     const endMs = Math.min(durationMs, click.t + 1900);
-    if (startMs < lastEnd + 650 && zooms.length > 0) {
-      const prev = zooms[zooms.length - 1];
+    const edge = isEdge(click.x, click.y);
+    const prev = clusters[clusters.length - 1];
+    if (prev && startMs < prev.endMs + 750) {
       prev.endMs = Math.min(durationMs, Math.max(prev.endMs, endMs));
-      lastEnd = prev.endMs;
+      prev.sumX += click.x;
+      prev.sumY += click.y;
+      prev.count += 1;
+      prev.allEdge = prev.allEdge && edge;
       continue;
     }
-    zooms.push({
-      id: `zoom-smart-${click.t}-${zooms.length}`,
-      startMs,
-      endMs,
-      scale: 1.85,
-      focusX: click.x,
-      focusY: click.y,
-      mode: 'auto',
-      easing: 'smooth',
-      inDurationMs: 400,
-      outDurationMs: 440,
-      followCursor: true,
-    });
-    lastEnd = endMs;
+    clusters.push({ startMs, endMs, sumX: click.x, sumY: click.y, count: 1, allEdge: edge });
   }
 
+  const meaningful = clusters.filter((c) => !(c.count === 1 && c.allEdge));
+  const pool = meaningful.length > 0 ? meaningful : clusters;
+  const maxZooms = Math.min(60, Math.max(16, Math.round(durationMs / 18000)));
+  let selected = pool;
+  if (pool.length > maxZooms) {
+    selected = [];
+    const bucketMs = durationMs / maxZooms;
+    for (let b = 0; b < maxZooms; b++) {
+      const bStart = b * bucketMs;
+      const bEnd = (b + 1) * bucketMs;
+      const inBucket = pool.filter((c) => c.startMs >= bStart && c.startMs < bEnd);
+      if (inBucket.length === 0) continue;
+      inBucket.sort((a, z) => z.count - a.count || (z.endMs - z.startMs) - (a.endMs - a.startMs));
+      selected.push(inBucket[0]);
+    }
+    selected.sort((a, b) => a.startMs - b.startMs);
+  }
+
+  const zooms: ZoomRegion[] = selected.map((c, idx) => ({
+    id: `zoom-smart-${Math.round(c.startMs)}-${idx}`,
+    startMs: c.startMs,
+    endMs: c.endMs,
+    scale: 1.8,
+    focusX: Math.max(0.05, Math.min(0.95, c.sumX / c.count)),
+    focusY: Math.max(0.05, Math.min(0.95, c.sumY / c.count)),
+    mode: 'auto',
+    easing: 'smooth',
+    inDurationMs: 400,
+    outDurationMs: 440,
+    followCursor: true,
+  }));
+
   // Fallback dwell detection when no clicks were captured
+  let lastEnd = -1000;
   if (zooms.length === 0 && telemetry.cursor.length > 20) {
     let dwellStart = telemetry.cursor[0];
     for (let i = 1; i < telemetry.cursor.length; i++) {
@@ -203,7 +235,7 @@ export function generateSmartZooms(telemetry: RecordingTelemetry, durationMs: nu
     }
   }
 
-  return zooms.slice(0, 16);
+  return zooms.slice(0, maxZooms);
 }
 
 /**

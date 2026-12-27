@@ -98,40 +98,82 @@ export function buildNewProject(params: {
   };
 }
 
+function isEdgeUtilityClick(x: number, y: number): boolean {
+  return x < 0.03 || x > 0.97 || y < 0.03 || y > 0.96;
+}
+
 function generateInitialAutoZooms(telemetry: RecordingTelemetry, durationMs: number) {
   const clicks = telemetry.clicks.filter((c) => c.kind === 'down');
   if (clicks.length === 0 || durationMs < 1500) return [];
-  const zooms = [];
-  let lastEnd = -1000;
+
+  // Cluster clicks across the ENTIRE recording (not capped at the first 12 clicks!)
+  type Cluster = {
+    startMs: number;
+    endMs: number;
+    sumX: number;
+    sumY: number;
+    count: number;
+    allEdge: boolean;
+  };
+  const clusters: Cluster[] = [];
   for (const click of clicks) {
     const startMs = Math.max(0, click.t - 350);
     const endMs = Math.min(durationMs, click.t + 1900);
-    if (startMs < lastEnd + 700) {
-      // Extend previous zoom if clicks are clustered
-      if (zooms.length > 0) {
-        const prev = zooms[zooms.length - 1];
-        prev.endMs = Math.min(durationMs, Math.max(prev.endMs, endMs));
-        lastEnd = prev.endMs;
-      }
+    const edge = isEdgeUtilityClick(click.x, click.y);
+    const prev = clusters[clusters.length - 1];
+    if (prev && startMs < prev.endMs + 750) {
+      prev.endMs = Math.min(durationMs, Math.max(prev.endMs, endMs));
+      prev.sumX += click.x;
+      prev.sumY += click.y;
+      prev.count += 1;
+      prev.allEdge = prev.allEdge && edge;
       continue;
     }
-    zooms.push({
-      id: `zoom-auto-${click.t}-${zooms.length}`,
+    clusters.push({
       startMs,
       endMs,
-      scale: 1.75,
-      focusX: click.x,
-      focusY: click.y,
-      mode: 'auto' as const,
-      easing: 'smooth' as const,
-      inDurationMs: 420,
-      outDurationMs: 460,
-      followCursor: true,
+      sumX: click.x,
+      sumY: click.y,
+      count: 1,
+      allEdge: edge,
     });
-    lastEnd = endMs;
-    if (zooms.length >= 12) break;
   }
-  return zooms;
+
+  // Drop isolated single-click taskbar/scrollbar/corner edge hits (keep multi-click clusters or interior clicks)
+  const meaningful = clusters.filter((c) => !(c.count === 1 && c.allEdge));
+  const pool = meaningful.length > 0 ? meaningful : clusters;
+
+  // Duration-scaled budget so long recordings keep smart zooms from start to finish
+  const maxZooms = Math.min(60, Math.max(12, Math.round(durationMs / 18000)));
+  let selected = pool;
+  if (pool.length > maxZooms) {
+    // Evenly pick the strongest clusters across time buckets so the whole video stays covered
+    selected = [];
+    const bucketMs = durationMs / maxZooms;
+    for (let b = 0; b < maxZooms; b++) {
+      const bStart = b * bucketMs;
+      const bEnd = (b + 1) * bucketMs;
+      const inBucket = pool.filter((c) => c.startMs >= bStart && c.startMs < bEnd);
+      if (inBucket.length === 0) continue;
+      inBucket.sort((a, z) => z.count - a.count || (z.endMs - z.startMs) - (a.endMs - a.startMs));
+      selected.push(inBucket[0]);
+    }
+    selected.sort((a, b) => a.startMs - b.startMs);
+  }
+
+  return selected.map((c, idx) => ({
+    id: `zoom-auto-${Math.round(c.startMs)}-${idx}`,
+    startMs: c.startMs,
+    endMs: c.endMs,
+    scale: 1.75,
+    focusX: Math.max(0.05, Math.min(0.95, c.sumX / c.count)),
+    focusY: Math.max(0.05, Math.min(0.95, c.sumY / c.count)),
+    mode: 'auto' as const,
+    easing: 'smooth' as const,
+    inDurationMs: 420,
+    outDurationMs: 460,
+    followCursor: true,
+  }));
 }
 
 function atomicWriteJson(filePath: string, data: unknown): void {
