@@ -9,3 +9,4 @@ dist/
 dist-electron/
 release/
 *.log
+native/gpu-render/*.obj

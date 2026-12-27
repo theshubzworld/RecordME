@@ -12,6 +12,8 @@ const electronBin = require('electron');
 
 const suites = [
   { name: 'Windows updates and safe installer handoff', cmd: process.execPath, args: [path.join(__dirname, 'verify_updates.cjs')] },
+  { name: 'Studio Upgrades (Native Res, 8x Speed, Fast Export, MCP Bridge)', cmd: process.execPath, args: [path.join(__dirname, 'verify_studio_upgrades.cjs')] },
+  { name: 'Native Zero-Copy D3D11 GPU Export Engine', cmd: process.execPath, args: [path.join(__dirname, 'verify_native_gpu_export.cjs')] },
   { name: 'Recording, audio edits, privacy and recovery', cmd: process.execPath, args: [path.join(__dirname, 'verify_recording_upgrade.cjs')] },
   { name: 'Editing Logic (Split/Reorder/Delete/Blur/Undo)', cmd: process.execPath, args: [path.join(__dirname, 'verify_editing_logic.mjs')] },
   { name: 'DPI Region Crop & Zoom Camera Math', cmd: process.execPath, args: [path.join(__dirname, 'verify_zoom_and_region.mjs')] },

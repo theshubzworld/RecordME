@@ -2,6 +2,29 @@
 
 All notable changes to **Recordme Studio** are documented in this file.
 
+## [1.4.2] - 2026-12-27
+### Added
+- **ShutDaCut-grade timeline UX, Blade tool & multi-selection (`TimelineDock.tsx`, `editorStore.ts`):** Added `Select (V)` / `Blade (B)` tool switcher (hover razor guide + click-to-slice on clips, zooms, speeds, cuts, annotations, and webcam scenes), `Ctrl/Shift+Click` + rubber-band marquee box multi-selection, group drag move, atomic batch delete/undo, Magnet Snap toggle, In/Out export range (`I` / `O` / `Alt+X`), direct `+ Text` / `+ Arrow` toolbar buttons, per-clip sliced waveforms, right-click context menu, and high-contrast Light/Dark semantic track colors.
+- **Export Studio & Share Size Optimizer (`ExportModal.tsx`, `nativeGpuExport.ts`):** Added debounced real encoded size measurement (`probeRealExportSize` — no fake heuristic estimates), 8 quick share presets including **WhatsApp (≤ 16 MB)**, **WhatsApp HD (≤ 64 MB)**, and **Discord Free (≤ 10 MB)**, Target File Size (MB) auto-fit with calibrated `Tighten Fit`, custom video/AAC bitrate controls, In→Out export range toggle, and final exported size badges.
+- **MCP Server UI & packaged binary unpack (`McpModal.tsx`, `EditorWindow.tsx`):** Added live top-bar **MCP** status button and setup modal (Enable/Pause bridge, Node.js & Bundled `Recordme.exe` 1-click JSON copy, 24-tool list) and unpacked `dist-electron/recordme-mcp.cjs` in `asarUnpack`.
+### Fixed
+- **Timeline Scale slider shrinking:** Switched to direct pixel-per-second logarithmic scaling (`25%`–`1400%` of Fit) so users can shrink the timeline smaller than viewport width with right-side breathing room for easy end-trimming.
+- **Interrupted recording auto-recovery (`electron/projects.ts`):** Added Windows `EPERM`/`EBUSY` retry + safe fallback on `saveProject()` atomic rename, and automatic `project.json.tmp` promotion + stale `recording-in-progress.json` cleanup in `loadProject()` so interrupted-during-save recordings appear in Library automatically.
+
+## [1.4.1] - 2026-12-27
+### Added
+- **Native Zero-Copy D3D11 + Media Foundation GPU Export Engine (`native/gpu-render/recordme-gpu-render.exe`):** Ported ShutDaCut's D3D11VA/NVDEC + HLSL + Direct2D 1.1/DirectWrite + pipelined 12/24-slot NV12 VRAM ring buffer + hardware `MFSinkWriter` (NVENC/AMF/QSV) architecture to Recordme, eliminating per-frame `<video>` seeking for all Recordme projects (aurora backgrounds, macOS/browser/phone device chrome, camera zoom + 3D tilt + motion blur, smooth vector cursors, click ripples, blur/text/arrow annotations, webcam PiP/split/fullscreen, keystroke HUD, and karaoke captions).
+- **Parallel audio mixing & exact Rec.709 stream-copy mux (`electron/nativeGpuExport.ts`):** Mixes mic/system/music audio concurrently while the GPU renders video, then muxes with `-c:v copy -c:a copy` and integer-FPS Rec.709 bitstream timing (`renderMuxTiming`), achieving **~9.6× real-time at 1080p30**, **~6.8× at 1080p60**, and **~2.2× at 4K60** on RTX 4050 Laptop GPU with automatic fallback to WebCodecs/FFmpeg.
+
+## [1.4.0] - 2026-12-26
+### Added
+- **Real clip trimming & dynamic timeline scale:** Draggable left/right trim handles on Video clips, **Trim In (`[`)** and **Trim Out (`]`)** actions, **Apply Cut & Ripple Timeline**, dynamic viewport-aware Scale slider with **Fit** button and `Ctrl + Wheel` playhead-anchored zoom, plus Selected Clip & Cut Segment inspector cards.
+- **Multi-step & custom speed controls (`0.25×`–`8×`):** `+ Speed` preset picker on the timeline and a Selected Speed Region inspector card with 12 presets, `0.05×`-step slider, numeric input, output duration readout, and automatic FFmpeg `atempo` chaining up to `8×`.
+- **Fast GPU & WebCodecs export engine:** Zero-readback WebCodecs GPU `VideoEncoder` (`<canvas>` → `VideoFrame` → Annex-B H.264 → `-c:v copy` audio mux), cached static background canvas, hardware H.264 auto-detection (`h264_nvenc` → `h264_amf` → `h264_qsv` → `libx264` fallback), zero-IPC single-pass Direct FFmpeg fast-path for clean timelines, and live encoder + speed (`×` realtime) badges in Export Studio.
+- **Recordme MCP server & authenticated Studio bridge:** Localhost-only (`127.0.0.1`) Bearer-authenticated HTTP RPC bridge (`electron/mcpBridge.ts`), live Zustand Studio handler (`src/engine/mcpHandler.ts`), and 24-tool stdio MCP server (`dist-electron/recordme-mcp.cjs`).
+### Fixed
+- **Native resolution & aspect ratio:** Added `Native (srcW×srcH)` as a first-class Export Resolution option, synced Export default aspect ratio to the project, and fixed `computeOutputDimensions` to fit `native` aspect inside preset bounding boxes instead of exploding ultrawide/cropped regions.
+
 ## [1.3.3] - 2026-12-26
 ### Fixed
 - **Region & screen "Source changed" error on Windows:** Resolved empty `display_id` values returned by Electron `desktopCapturer.getSources` for Windows displays across `electron/main.ts`, `src/windows/HudWindow.tsx`, and `electron/screenshots.ts`, with a permanent regression test in `tests/verify_area_record.cjs`.

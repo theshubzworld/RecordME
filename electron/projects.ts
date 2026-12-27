@@ -134,31 +134,76 @@ function generateInitialAutoZooms(telemetry: RecordingTelemetry, durationMs: num
   return zooms;
 }
 
+function atomicWriteJson(filePath: string, data: unknown): void {
+  const tmpPath = `${filePath}.tmp`;
+  const payload = JSON.stringify(data, null, 2);
+  fs.writeFileSync(tmpPath, payload, 'utf-8');
+  // Retry transient Windows Defender / indexer EPERM/EBUSY locks on atomic rename
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      fs.renameSync(tmpPath, filePath);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') break;
+      const until = Date.now() + 25 * (attempt + 1);
+      while (Date.now() < until) { /* brief sync backoff for Windows file lock */ }
+    }
+  }
+  // Safe fallback: write directly to destination if rename remained locked, then remove tmp
+  try {
+    fs.writeFileSync(filePath, payload, 'utf-8');
+    try { fs.rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
+  } catch {
+    throw lastErr;
+  }
+}
+
 export function saveProject(project: RecodmeProject): RecodmeProject {
   const updated: RecodmeProject = {
     ...project,
     updatedAt: new Date().toISOString(),
   };
   fs.mkdirSync(updated.folderPath, { recursive: true });
-  fs.writeFileSync(
-    path.join(updated.folderPath, 'project.json.tmp'),
-    JSON.stringify(updated, null, 2),
-    'utf-8'
-  );
-  fs.renameSync(path.join(updated.folderPath,'project.json.tmp'),path.join(updated.folderPath,'project.json'));
+  atomicWriteJson(path.join(updated.folderPath, 'project.json'), updated);
   return updated;
 }
 
 export function loadProject(folderPath: string): RecodmeProject | null {
   const file = path.join(folderPath, 'project.json');
-  if (!fs.existsSync(file)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as RecodmeProject;
-    parsed.folderPath = folderPath;
-    return parsed;
-  } catch {
-    return null;
+  const tmpFile = path.join(folderPath, 'project.json.tmp');
+
+  const tryRead = (p: string): RecodmeProject | null => {
+    if (!fs.existsSync(p)) return null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf-8')) as RecodmeProject;
+      if (!parsed || !parsed.id || !parsed.media?.screenFile) return null;
+      parsed.folderPath = folderPath;
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  const direct = tryRead(file);
+  if (direct) return direct;
+
+  // Auto-recover interrupted atomic save when valid project.json.tmp & screen video exist
+  const recovered = tryRead(tmpFile);
+  if (recovered && fs.existsSync(recovered.media.screenFile)) {
+    try {
+      fs.renameSync(tmpFile, file);
+    } catch {
+      try { fs.copyFileSync(tmpFile, file); } catch { /* ignore */ }
+    }
+    try {
+      fs.rmSync(path.join(folderPath, 'recording-in-progress.json'), { force: true });
+    } catch { /* ignore */ }
+    return recovered;
   }
+  return null;
 }
 
 function getFolderSizeBytes(dirPath: string): number {

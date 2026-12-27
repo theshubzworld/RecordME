@@ -1,366 +1,36 @@
-import { planEdits } from '../../shared/audioPlan';
 import type {
-  AspectRatioPreset,
   CursorStyleId,
   DeviceFramePreset,
   RecodmeProject,
-  TelemetryCursorSample,
   WebcamLayoutMode,
-  ZoomEasingType,
-  ZoomRegion,
 } from '../../shared/types';
 import { resolveStudioGradient } from '../../shared/presets';
+import {
+  buildExportTimelineTimestamps,
+  computeOutputDimensions,
+  evaluateZoomState,
+  getActiveWebcamLayout,
+  getClipTimelineSlots,
+  getDeviceChromeHeight,
+  getPlaybackRateAt,
+  getSequenceDurationMs,
+  getSmoothedCursor,
+  isTimeTrimmed,
+  mapTimelineToSourceMs,
+  type ClipLayoutSlot,
+} from '../../shared/exportPlan';
 
-export function computeOutputDimensions(
-  aspect: AspectRatioPreset,
-  resolution: '720p' | '1080p' | '1440p' | '4k',
-  sourceW: number,
-  sourceH: number
-): { width: number; height: number } {
-  const baseH =
-    resolution === '4k' ? 2160 : resolution === '1440p' ? 1440 : resolution === '720p' ? 720 : 1080;
-  let w = Math.round((baseH * 16) / 9);
-  let h = baseH;
-
-  if (aspect === '9:16') {
-    h = baseH;
-    w = Math.round((baseH * 9) / 16);
-  } else if (aspect === '1:1') {
-    w = baseH;
-    h = baseH;
-  } else if (aspect === '4:3') {
-    h = baseH;
-    w = Math.round((baseH * 4) / 3);
-  } else if (aspect === 'native' && sourceW > 0 && sourceH > 0) {
-    const ratio = sourceW / sourceH;
-    h = baseH;
-    w = Math.round(baseH * ratio);
-  }
-  return { width: w - (w % 2), height: h - (h % 2) };
-}
-
-function easeValue(t: number, type: ZoomEasingType): number {
-  const x = Math.max(0, Math.min(1, t));
-  switch (type) {
-    case 'linear':
-      return x;
-    case 'snappy':
-      return 1 - Math.pow(1 - x, 4);
-    case 'glide':
-      return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-    case 'spring': {
-      const c4 = (2 * Math.PI) / 3;
-      return x === 0 ? 0 : x === 1 ? 1 : Math.pow(2, -9 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
-    }
-    case 'smooth':
-    default:
-      return x * x * x * (x * (x * 6 - 15) + 10);
-  }
-}
-
-export interface ClipLayoutSlot {
-  clip: RecodmeProject['clips'][number];
-  timelineStartMs: number;
-  timelineEndMs: number;
-  durationMs: number;
-}
-
-/**
- * Computes the ordered timeline slots for project.clips so Splitting, Deleting,
- * and Reordering clips genuinely changes playback, timeline layout, and export.
- */
-export function getClipTimelineSlots(project: RecodmeProject): ClipLayoutSlot[] {
-  const clips =
-    project.clips && project.clips.length > 0
-      ? project.clips
-      : [{ id: 'clip-default', sourceStartMs: 0, sourceEndMs: Math.max(500, project.media.durationMs), label: 'Main Recording' }];
-  const slots: ClipLayoutSlot[] = [];
-  let cursor = 0;
-  for (const clip of clips) {
-    const dur = Math.max(100, clip.sourceEndMs - clip.sourceStartMs);
-    slots.push({
-      clip,
-      timelineStartMs: cursor,
-      timelineEndMs: cursor + dur,
-      durationMs: dur,
-    });
-    cursor += dur;
-  }
-  return slots;
-}
-
-export function getSequenceDurationMs(project: RecodmeProject): number {
-  const slots = getClipTimelineSlots(project);
-  return slots.length > 0 ? slots[slots.length - 1].timelineEndMs : Math.max(500, project.media.durationMs);
-}
-
-export function mapTimelineToSourceMs(
-  project: RecodmeProject,
-  timelineMs: number
-): { sourceMs: number; clipId: string; muted: boolean } {
-  const slots = getClipTimelineSlots(project);
-  if (slots.length === 0) return { sourceMs: Math.max(0, timelineMs), clipId: 'clip-default', muted: false };
-  const clamped = Math.max(0, Math.min(slots[slots.length - 1].timelineEndMs, timelineMs));
-  for (const s of slots) {
-    if (clamped >= s.timelineStartMs && clamped < s.timelineEndMs) {
-      return {
-        sourceMs: s.clip.sourceStartMs + (clamped - s.timelineStartMs),
-        clipId: s.clip.id,
-        muted: Boolean(s.clip.muted),
-      };
-    }
-  }
-  const last = slots[slots.length - 1];
-  return { sourceMs: last.clip.sourceEndMs, clipId: last.clip.id, muted: Boolean(last.clip.muted) };
-}
-
-export function isTimeTrimmed(project: RecodmeProject, timeMs: number): boolean {
-  for (const trim of project.trimRegions) {
-    if (timeMs >= trim.startMs && timeMs < trim.endMs) return true;
-  }
-  return false;
-}
-
-export function getPlaybackRateAt(project: RecodmeProject, timeMs: number): number {
-  for (const sp of project.speedRegions) {
-    if (timeMs >= sp.startMs && timeMs <= sp.endMs) {
-      return Math.max(0.25, Math.min(4, sp.rate));
-    }
-  }
-  return 1;
-}
-
-export function buildExportTimelineTimestamps(project: RecodmeProject, fps: number): number[] {
-  if (!Number.isFinite(fps) || fps <= 0) throw new Error('Invalid frame rate');
-  let outputMs = 0;
-  const times: number[] = [];
-  for (const span of planEdits(project)) {
-    const end = outputMs + (span.to - span.from) / span.rate;
-    const frames = Math.ceil(end * fps / 1000 - 1e-7);
-    while (times.length < frames) {
-      times.push(span.timeline + Math.max(0, times.length * 1000 / fps - outputMs) * span.rate);
-    }
-    outputMs = end;
-  }
-  return times;
-}
-
-function sampleRawCursor(
-  samples: TelemetryCursorSample[],
-  timeMs: number
-): { x: number; y: number; visible: boolean; lastMoveMs: number } | null {
-  if (!samples || samples.length === 0) return null;
-  let lo = 0;
-  let hi = samples.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (samples[mid].t <= timeMs) lo = mid;
-    else hi = mid - 1;
-  }
-  const curr = samples[lo];
-  const next = samples[Math.min(samples.length - 1, lo + 1)];
-  let x = curr.x;
-  let y = curr.y;
-  if (next && next.t > curr.t && timeMs >= curr.t) {
-    const alpha = Math.max(0, Math.min(1, (timeMs - curr.t) / (next.t - curr.t)));
-    x = curr.x + (next.x - curr.x) * alpha;
-    y = curr.y + (next.y - curr.y) * alpha;
-  }
-
-  // Find last significant cursor movement for auto-hide on idle
-  let lastMoveMs = curr.t;
-  for (let i = lo; i > 0; i--) {
-    const a = samples[i];
-    const b = samples[i - 1];
-    if (Math.hypot(a.x - b.x, a.y - b.y) > 0.0025) {
-      lastMoveMs = a.t;
-      break;
-    }
-    lastMoveMs = b.t;
-  }
-  return { x, y, visible: curr.visible, lastMoveMs };
-}
-
-function getSmoothedCursor(
-  samples: TelemetryCursorSample[],
-  timeMs: number,
-  smoothing: number
-): { x: number; y: number; vx: number; vy: number; visible: boolean; idleMs: number } | null {
-  const base = sampleRawCursor(samples, timeMs);
-  if (!base) return null;
-  if (smoothing <= 0.02) {
-    const prev = sampleRawCursor(samples, Math.max(0, timeMs - 32)) || base;
-    return {
-      x: base.x,
-      y: base.y,
-      vx: base.x - prev.x,
-      vy: base.y - prev.y,
-      visible: base.visible,
-      idleMs: Math.max(0, timeMs - base.lastMoveMs),
-    };
-  }
-
-  // Deterministic exponential kernel filter over trailing window -> 100% consistent during scrubbing & export
-  const windowMs = 40 + smoothing * 220;
-  const taps = 9;
-  let sumW = 0;
-  let sx = 0;
-  let sy = 0;
-  for (let i = 0; i < taps; i++) {
-    const frac = i / (taps - 1);
-    const sampleT = Math.max(0, timeMs - frac * windowMs);
-    const pt = sampleRawCursor(samples, sampleT) || base;
-    const w = Math.exp(-frac * 3.0);
-    sx += pt.x * w;
-    sy += pt.y * w;
-    sumW += w;
-  }
-  const fx = sx / sumW;
-  const fy = sy / sumW;
-  const earlier = sampleRawCursor(samples, Math.max(0, timeMs - 48)) || base;
-
-  return {
-    x: fx,
-    y: fy,
-    vx: fx - earlier.x,
-    vy: fy - earlier.y,
-    visible: base.visible,
-    idleMs: Math.max(0, timeMs - base.lastMoveMs),
-  };
-}
-
-function getCameraFollowPoint(
-  samples: TelemetryCursorSample[],
-  timeMs: number
-): { x: number; y: number } | null {
-  const base = sampleRawCursor(samples, timeMs);
-  if (!base) return null;
-  // Wide deterministic Gaussian kernel (640ms) -> silky cinema gimbal tracking with zero jitter
-  const windowMs = 640;
-  const taps = 13;
-  let sumW = 0;
-  let sx = 0;
-  let sy = 0;
-  for (let i = 0; i < taps; i++) {
-    const frac = (i / (taps - 1)) * 2 - 1; // -1..+1 centered around timeMs
-    const sampleT = Math.max(0, timeMs + frac * (windowMs / 2));
-    const pt = sampleRawCursor(samples, sampleT) || base;
-    const w = Math.exp(-frac * frac * 2.5);
-    sx += pt.x * w;
-    sy += pt.y * w;
-    sumW += w;
-  }
-  return { x: sx / sumW, y: sy / sumW };
-}
-
-function resolveRegionFocus(
-  region: ZoomRegion,
-  project: RecodmeProject,
-  timeMs: number
-): { fx: number; fy: number } {
-  let fx = region.focusX;
-  let fy = region.focusY;
-  if (region.followCursor) {
-    const smoothPt = getCameraFollowPoint(project.telemetry.cursor, timeMs);
-    if (smoothPt) {
-      // Soft deadzone around anchor so micro-movements never wobble the zoomed camera
-      const dx = smoothPt.x - fx;
-      const dy = smoothPt.y - fy;
-      const dist = Math.hypot(dx, dy);
-      const deadzone = 0.06;
-      if (dist > deadzone) {
-        const pull = Math.min(1, (dist - deadzone) / 0.22);
-        fx = fx + dx * 0.78 * pull;
-        fy = fy + dy * 0.78 * pull;
-      }
-    }
-  }
-  return {
-    fx: Math.max(0.02, Math.min(0.98, fx)),
-    fy: Math.max(0.02, Math.min(0.98, fy)),
-  };
-}
-
-function evaluateZoomInstant(
-  project: RecodmeProject,
-  timeMs: number
-): { scale: number; focusX: number; focusY: number } {
-  const regions = project.zoomRegions;
-  if (!regions || regions.length === 0) {
-    return { scale: 1, focusX: 0.5, focusY: 0.5 };
-  }
-
-  const sorted = [...regions].sort((a, b) => a.startMs - b.startMs);
-  const CONNECT_GAP_MS = 850;
-
-  // 1. Check if timeMs falls inside a connected glide bridge between two consecutive zooms
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const prev = sorted[i];
-    const next = sorted[i + 1];
-    const gap = next.startMs - prev.endMs;
-    if (gap > 0 && gap <= CONNECT_GAP_MS && timeMs > prev.endMs && timeMs < next.startMs) {
-      const t = easeValue((timeMs - prev.endMs) / gap, 'glide');
-      const pFocus = resolveRegionFocus(prev, project, prev.endMs);
-      const nFocus = resolveRegionFocus(next, project, next.startMs);
-      return {
-        scale: prev.scale + (next.scale - prev.scale) * t,
-        focusX: pFocus.fx + (nFocus.fx - pFocus.fx) * t,
-        focusY: pFocus.fy + (nFocus.fy - pFocus.fy) * t,
-      };
-    }
-  }
-
-  // 2. Check active zoom region(s)
-  let bestScale = 1;
-  let bestFx = 0.5;
-  let bestFy = 0.5;
-
-  for (let i = 0; i < sorted.length; i++) {
-    const r = sorted[i];
-    if (timeMs < r.startMs || timeMs > r.endMs) continue;
-
-    const prev = i > 0 ? sorted[i - 1] : null;
-    const next = i < sorted.length - 1 ? sorted[i + 1] : null;
-    const connectedFromPrev = Boolean(prev && r.startMs - prev.endMs >= 0 && r.startMs - prev.endMs <= CONNECT_GAP_MS);
-    const connectedToNext = Boolean(next && next.startMs - r.endMs >= 0 && next.startMs - r.endMs <= CONNECT_GAP_MS);
-
-    const span = Math.max(100, r.endMs - r.startMs);
-    const inDur = Math.min(span * 0.45, Math.max(80, r.inDurationMs || 400));
-    const outDur = Math.min(span * 0.45, Math.max(80, r.outDurationMs || 440));
-    const elapsed = timeMs - r.startMs;
-    const remaining = r.endMs - timeMs;
-
-    let strength = 1;
-    if (!connectedFromPrev && elapsed < inDur) {
-      strength = easeValue(elapsed / inDur, r.easing);
-    } else if (!connectedToNext && remaining < outDur) {
-      strength = easeValue(remaining / outDur, r.easing);
-    }
-
-    const { fx, fy } = resolveRegionFocus(r, project, timeMs);
-    const s = 1 + (r.scale - 1) * strength;
-    if (s > bestScale) {
-      bestScale = s;
-      bestFx = 0.5 + (fx - 0.5) * strength;
-      bestFy = 0.5 + (fy - 0.5) * strength;
-    }
-  }
-
-  return { scale: bestScale, focusX: bestFx, focusY: bestFy };
-}
-
-export function evaluateZoomState(
-  project: RecodmeProject,
-  timeMs: number
-): { scale: number; focusX: number; focusY: number; zoomVelocity: number } {
-  const curr = evaluateZoomInstant(project, timeMs);
-  const prev = evaluateZoomInstant(project, Math.max(0, timeMs - 24));
-  const dScale = Math.abs(curr.scale - prev.scale);
-  const dPan = Math.hypot(curr.focusX - prev.focusX, curr.focusY - prev.focusY) * curr.scale;
-  // Real motion-velocity signal: zero when stationary at peak zoom, smooth spike only during fast sweeps
-  const zoomVelocity = Math.min(1, Math.max(0, (dScale * 9 + dPan * 6) - 0.04));
-  return { ...curr, zoomVelocity };
-}
+export {
+  buildExportTimelineTimestamps,
+  computeOutputDimensions,
+  evaluateZoomState,
+  getClipTimelineSlots,
+  getPlaybackRateAt,
+  getSequenceDurationMs,
+  isTimeTrimmed,
+  mapTimelineToSourceMs,
+  type ClipLayoutSlot,
+};
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -376,7 +46,44 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+let staticBgCacheCanvas: HTMLCanvasElement | null = null;
+let staticBgCacheKey = '';
+
 function drawBackground(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  project: RecodmeProject,
+  timeMs: number,
+  customBgImage: HTMLImageElement | null
+) {
+  const { backgroundType, gradientId, solidColor, backgroundBlur, customImageDataUrl } = project.beautification;
+  const canCache = backgroundType !== 'aurora' && typeof document !== 'undefined';
+  if (canCache) {
+    const imgLoaded = backgroundType === 'image' ? Boolean(customBgImage && customBgImage.complete) : true;
+    const key = `${width}x${height}|${backgroundType}|${gradientId}|${solidColor}|${backgroundBlur}|${imgLoaded ? (customImageDataUrl?.length || 0) : 0}`;
+    if (staticBgCacheCanvas && staticBgCacheKey === key) {
+      ctx.drawImage(staticBgCacheCanvas, 0, 0);
+      return;
+    }
+    const cache = staticBgCacheCanvas || document.createElement('canvas');
+    if (cache.width !== width || cache.height !== height) {
+      cache.width = width;
+      cache.height = height;
+    }
+    const cctx = cache.getContext('2d');
+    if (cctx) {
+      drawBackgroundDirect(cctx, width, height, project, timeMs, customBgImage);
+      staticBgCacheCanvas = cache;
+      staticBgCacheKey = key;
+      ctx.drawImage(cache, 0, 0);
+      return;
+    }
+  }
+  drawBackgroundDirect(ctx, width, height, project, timeMs, customBgImage);
+}
+
+function drawBackgroundDirect(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
@@ -448,14 +155,6 @@ function drawBackground(
     }
   }
   ctx.restore();
-}
-
-function getDeviceChromeHeight(frame: DeviceFramePreset, scaleUnit: number): number {
-  if (frame === 'macos-dark') return Math.round(34 * scaleUnit);
-  if (frame === 'browser-minimal') return Math.round(42 * scaleUnit);
-  if (frame === 'obsidian-bezel') return Math.round(12 * scaleUnit);
-  if (frame === 'studio-phone') return Math.round(28 * scaleUnit);
-  return 0;
 }
 
 function drawDeviceChrome(
@@ -719,13 +418,6 @@ function drawKeystrokeHud(
   });
 
   ctx.restore();
-}
-
-function getActiveWebcamLayout(project: RecodmeProject, timeMs: number): WebcamLayoutMode {
-  for (const scene of project.webcamScenes) {
-    if (timeMs >= scene.startMs && timeMs <= scene.endMs) return scene.layout;
-  }
-  return project.webcam.defaultLayout;
 }
 
 function drawWebcamOverlay(

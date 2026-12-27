@@ -122,6 +122,9 @@ export const InspectorSidebar: React.FC = () => {
   const project = useEditorStore((s) => s.project);
   const currentTimeMs = useEditorStore((s) => s.currentTimeMs);
   const selected = useEditorStore((s) => s.selected);
+  const selectedItems = useEditorStore((s) => s.selectedItems);
+  const deleteSelectedItem = useEditorStore((s) => s.deleteSelectedItem);
+  const clearSelection = useEditorStore((s) => s.clearSelection);
   const updateBeautification = useEditorStore((s) => s.updateBeautification);
   const applyVisualPreset = useEditorStore((s) => s.applyVisualPreset);
   const resetStyleToDefaults = useEditorStore((s) => s.resetStyleToDefaults);
@@ -134,8 +137,17 @@ export const InspectorSidebar: React.FC = () => {
   const updateZoom = useEditorStore((s) => s.updateZoom);
   const deleteZoom = useEditorStore((s) => s.deleteZoom);
   const replaceZooms = useEditorStore((s) => s.replaceZooms);
+  const updateTrim = useEditorStore((s) => s.updateTrim);
+  const deleteTrim = useEditorStore((s) => s.deleteTrim);
+  const applyTrimCut = useEditorStore((s) => s.applyTrimCut);
   const addTrimBatch = useEditorStore((s) => s.addTrimBatch);
+  const updateSpeed = useEditorStore((s) => s.updateSpeed);
+  const deleteSpeed = useEditorStore((s) => s.deleteSpeed);
   const addSpeedBatch = useEditorStore((s) => s.addSpeedBatch);
+  const updateClip = useEditorStore((s) => s.updateClip);
+  const deleteClip = useEditorStore((s) => s.deleteClip);
+  const trimClipStartToPlayhead = useEditorStore((s) => s.trimClipStartToPlayhead);
+  const trimClipEndToPlayhead = useEditorStore((s) => s.trimClipEndToPlayhead);
   const setWaveformPeaks = useEditorStore((s) => s.setWaveformPeaks);
   const addWebcamSceneAt = useEditorStore((s) => s.addWebcamSceneAt);
   const updateWebcamScene = useEditorStore((s) => s.updateWebcamScene);
@@ -162,16 +174,24 @@ export const InspectorSidebar: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Auto-focus matching inspector tab when user clicks a Blur/Annotation or Zoom on canvas/timeline
+  // Auto-focus matching inspector tab when user clicks an element on canvas/timeline
   useEffect(() => {
     if (selected?.kind === 'annotation' || selected?.kind === 'webcamScene') setTab('camera');
-    else if (selected?.kind === 'zoom') setTab('motion');
+    else if (selected?.kind === 'zoom' || selected?.kind === 'speed' || selected?.kind === 'trim' || selected?.kind === 'clip') {
+      setTab('motion');
+    }
   }, [selected?.kind, selected?.id]);
 
   if (!project) return null;
 
   const selectedZoom =
     selected?.kind === 'zoom' ? project.zoomRegions.find((z) => z.id === selected.id) : null;
+  const selectedSpeed =
+    selected?.kind === 'speed' ? project.speedRegions.find((sp) => sp.id === selected.id) : null;
+  const selectedTrim =
+    selected?.kind === 'trim' ? project.trimRegions.find((t) => t.id === selected.id) : null;
+  const selectedClip =
+    selected?.kind === 'clip' ? project.clips.find((c) => c.id === selected.id) : null;
   const selectedAnnotation =
     selected?.kind === 'annotation' ? project.annotations.find((a) => a.id === selected.id) : null;
   const selectedWebcamScene =
@@ -409,6 +429,29 @@ export const InspectorSidebar: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {/* Multi-Selection Contextual Bar */}
+      {selectedItems.length > 1 && (
+        <div className="mx-3 mt-2.5 px-3 py-2 rounded-xl bg-ambercore-500/15 border border-ambercore-500/40 flex items-center justify-between gap-2">
+          <div className="text-[11px] font-bold text-ambercore-400">
+            {selectedItems.length} timeline items selected
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={deleteSelectedItem}
+              className="px-2 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-[10px] font-bold text-red-400"
+            >
+              Delete All
+            </button>
+            <button
+              onClick={clearSelection}
+              className="px-2 py-1 rounded-lg bg-obsidian-800 border border-white/10 text-[10px] font-semibold text-slate-300"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Scrollable Inspector Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
@@ -712,6 +755,165 @@ export const InspectorSidebar: React.FC = () => {
 
         {tab === 'motion' && (
           <>
+            {/* Selected Speed Region Inspector */}
+            {selectedSpeed && (
+              <section className="p-3 rounded-xl studio-card space-y-3 border-sky-500/45">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-sky-300">
+                    Speed Region ({selectedSpeed.rate}×)
+                  </span>
+                  <button
+                    onClick={() => deleteSpeed(selectedSpeed.id)}
+                    title="Delete speed region"
+                    className="p-1 rounded text-red-400 hover:bg-red-500/15"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {[0.25, 0.5, 0.75, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 6, 8].map((r) => (
+                    <button
+                      key={r}
+                      onClick={() => updateSpeed(selectedSpeed.id, { rate: r })}
+                      className={`py-1 rounded text-[10px] font-bold transition ${
+                        Math.abs(selectedSpeed.rate - r) < 0.01
+                          ? 'bg-sky-500 text-white'
+                          : 'bg-obsidian-950 text-slate-400 hover:text-white border border-white/10'
+                      }`}
+                    >
+                      {r}×
+                    </button>
+                  ))}
+                </div>
+                <SliderRow
+                  label="Custom Speed"
+                  value={selectedSpeed.rate}
+                  min={0.25}
+                  max={8}
+                  step={0.05}
+                  suffix="×"
+                  onChange={(rate) => updateSpeed(selectedSpeed.id, { rate })}
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400">
+                    {((selectedSpeed.endMs - selectedSpeed.startMs) / 1000).toFixed(1)}s →{' '}
+                    <strong className="text-sky-300">
+                      {((selectedSpeed.endMs - selectedSpeed.startMs) / selectedSpeed.rate / 1000).toFixed(1)}s
+                    </strong>
+                  </span>
+                  <input
+                    type="number"
+                    min={0.25}
+                    max={8}
+                    step={0.1}
+                    value={selectedSpeed.rate}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val)) updateSpeed(selectedSpeed.id, { rate: val });
+                    }}
+                    className="w-16 px-2 py-0.5 rounded bg-obsidian-950 border border-white/15 text-right font-mono text-xs text-white"
+                  />
+                </div>
+              </section>
+            )}
+
+            {/* Selected Trim Cut Inspector */}
+            {selectedTrim && (
+              <section className="p-3 rounded-xl studio-card space-y-2.5 border-red-500/45">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-red-300">
+                    Cut Segment ({((selectedTrim.endMs - selectedTrim.startMs) / 1000).toFixed(2)}s)
+                  </span>
+                  <button
+                    onClick={() => deleteTrim(selectedTrim.id)}
+                    title="Remove cut segment"
+                    className="p-1 rounded text-red-400 hover:bg-red-500/15"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Start (s)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={(selectedTrim.startMs / 1000).toFixed(2)}
+                      onChange={(e) => {
+                        const ms = Math.round(parseFloat(e.target.value) * 1000);
+                        if (Number.isFinite(ms) && ms < selectedTrim.endMs - 200) {
+                          updateTrim(selectedTrim.id, { startMs: Math.max(0, ms) });
+                        }
+                      }}
+                      className="w-full px-2 py-1 rounded bg-obsidian-950 border border-white/15 font-mono text-xs text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-slate-400">End (s)</span>
+                    <input
+                      type="number"
+                      min={0.2}
+                      step={0.1}
+                      value={(selectedTrim.endMs / 1000).toFixed(2)}
+                      onChange={(e) => {
+                        const ms = Math.round(parseFloat(e.target.value) * 1000);
+                        if (Number.isFinite(ms) && ms > selectedTrim.startMs + 200) {
+                          updateTrim(selectedTrim.id, { endMs: ms });
+                        }
+                      }}
+                      className="w-full px-2 py-1 rounded bg-obsidian-950 border border-white/15 font-mono text-xs text-white"
+                    />
+                  </label>
+                </div>
+                <button
+                  onClick={() => applyTrimCut(selectedTrim.id)}
+                  className="w-full py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-200 text-xs font-bold transition"
+                >
+                  Apply Cut &amp; Ripple Timeline
+                </button>
+              </section>
+            )}
+
+            {/* Selected Video Clip Inspector */}
+            {selectedClip && (
+              <section className="p-3 rounded-xl studio-card space-y-2.5 border-ambercore-500/45">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-ambercore-300">
+                    {selectedClip.label || 'Video Clip'} ({((selectedClip.sourceEndMs - selectedClip.sourceStartMs) / 1000).toFixed(2)}s)
+                  </span>
+                  {project.clips.length > 1 && (
+                    <button
+                      onClick={() => deleteClip(selectedClip.id)}
+                      title="Delete clip"
+                      className="p-1 rounded text-red-400 hover:bg-red-500/15"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={() => trimClipStartToPlayhead(currentTimeMs)}
+                    className="py-1.5 rounded-lg bg-obsidian-950 hover:bg-obsidian-800 border border-white/10 text-[11px] font-bold text-slate-200"
+                  >
+                    Trim Start Here ([)
+                  </button>
+                  <button
+                    onClick={() => trimClipEndToPlayhead(currentTimeMs)}
+                    className="py-1.5 rounded-lg bg-obsidian-950 hover:bg-obsidian-800 border border-white/10 text-[11px] font-bold text-slate-200"
+                  >
+                    Trim End Here (])
+                  </button>
+                </div>
+                <Toggle
+                  label="Mute Clip Audio"
+                  checked={Boolean(selectedClip.muted)}
+                  onChange={(muted) => updateClip(selectedClip.id, { muted })}
+                />
+              </section>
+            )}
+
             {/* Selected Zoom Inspector */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">

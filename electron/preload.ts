@@ -178,7 +178,74 @@ const api = {
     format: 'mp4' | 'gif';
     quality: 'standard' | 'high' | 'studio';
     fileName: string;
-  }): Promise<{ sessionId: string; outputPath: string }> => ipcRenderer.invoke('export:start', opts),
+    forceCpu?: boolean;
+  }): Promise<{ sessionId: string; outputPath: string; encoder: string }> => ipcRenderer.invoke('export:start', opts),
+  runDirectExport: (opts: {
+    screenPath: string;
+    micPath?: string | null;
+    audioSettings: AudioSettings;
+    spans: { timeline: number; from: number; to: number; rate: number; muted: boolean }[];
+    hasSystemAudio?: boolean;
+    width: number;
+    height: number;
+    fps: number;
+    quality: 'standard' | 'high' | 'studio';
+    fileName: string;
+  }): Promise<{ outputPath: string; encoder: string }> => ipcRenderer.invoke('export:direct', opts),
+  runNativeGpuExport: (opts: {
+    jobId: string;
+    project: RecodmeProject;
+    aspect: import('../shared/types').AspectRatioPreset;
+    width: number;
+    height: number;
+    fps: 30 | 60;
+    quality: 'standard' | 'high' | 'studio';
+    fileName: string;
+    targetBitrateMbps?: number;
+    audioBitrateKbps?: 96 | 128 | 192 | 256;
+    useInOutRange?: boolean;
+  }): Promise<{
+    ok: boolean;
+    outputPath?: string;
+    outputSizeBytes?: number;
+    encoder?: string;
+    speedFactor?: number;
+    fallback?: boolean;
+    cancelled?: boolean;
+    error?: string;
+  }> => ipcRenderer.invoke('export:native-gpu', opts),
+  cancelNativeGpuExport: (jobId?: string): Promise<boolean> =>
+    ipcRenderer.invoke('export:native-gpu-cancel', jobId),
+  probeExportSize: (opts: {
+    project: RecodmeProject;
+    width: number;
+    height: number;
+    fps: 30 | 60;
+    quality: 'standard' | 'high' | 'studio';
+    format: 'mp4' | 'gif';
+    targetBitrateMbps?: number;
+    audioBitrateKbps?: 96 | 128 | 192 | 256;
+    useInOutRange?: boolean;
+  }): Promise<import('../shared/types').ExportSizeProbeResult> =>
+    ipcRenderer.invoke('export:probe-size', opts),
+  onNativeGpuExportProgress: (
+    cb: (ev: {
+      jobId: string;
+      stage: 'rendering' | 'muxing';
+      frame: number;
+      totalFrames: number;
+      percent: number;
+      speedFactor?: number;
+      fps?: number;
+      encoder?: string;
+    }) => void
+  ): (() => void) => {
+    const fn = (_e: Electron.IpcRendererEvent, ev: Parameters<typeof cb>[0]) => cb(ev);
+    ipcRenderer.on('export:native-gpu-progress', fn);
+    return () => {
+      ipcRenderer.removeListener('export:native-gpu-progress', fn);
+    };
+  },
   writeExportFrame: (sessionId: string, rgba: Uint8Array): Promise<void> =>
     ipcRenderer.invoke('export:write-frame', sessionId, rgba),
   finishExportSession: (
@@ -192,6 +259,26 @@ const api = {
     }
   ): Promise<{ outputPath: string }> => ipcRenderer.invoke('export:finish', sessionId, audioCtx),
   cancelExportSession: (sessionId: string) => ipcRenderer.invoke('export:cancel', sessionId),
+  startH264ExportSession: (opts: {
+    width: number;
+    height: number;
+    fps: number;
+    quality: 'standard' | 'high' | 'studio';
+    fileName: string;
+  }): Promise<{ sessionId: string; outputPath: string; encoder: string }> =>
+    ipcRenderer.invoke('export:h264-start', opts),
+  writeH264ExportChunk: (sessionId: string, annexB: Uint8Array, frameCount: number): Promise<void> =>
+    ipcRenderer.invoke('export:h264-chunk', sessionId, annexB, frameCount),
+  finishH264ExportSession: (
+    sessionId: string,
+    audioCtx: {
+      screenPath?: string | null;
+      micPath?: string | null;
+      audioSettings: AudioSettings;
+      spans: { timeline: number; from: number; to: number; rate: number; muted: boolean }[];
+      hasSystemAudio?: boolean;
+    }
+  ): Promise<{ outputPath: string }> => ipcRenderer.invoke('export:h264-finish', sessionId, audioCtx),
   copyFileToClipboard: (filePath: string): Promise<boolean> =>
     ipcRenderer.invoke('export:copy-clipboard', filePath),
   revealInExplorer: (filePath: string) => ipcRenderer.invoke('shell:reveal', filePath),
@@ -365,6 +452,32 @@ const api = {
       ipcRenderer.removeListener('updates:open', show);
     };
   },
+
+  // MCP Studio Bridge
+  getMcpStatus: (): Promise<{
+    enabled: boolean;
+    running: boolean;
+    host: string;
+    port: number | null;
+    bridgeFile: string;
+    mcpScriptPath: string;
+    electronCommand?: string;
+  } | null> => ipcRenderer.invoke('mcp:get-status'),
+  setMcpEnabled: (enabled: boolean) => ipcRenderer.invoke('mcp:set-enabled', enabled),
+  onMcpRequest: (
+    cb: (req: { reqId: string; method: string; params: Record<string, unknown> }) => void
+  ): (() => void) => {
+    const fn = (
+      _e: Electron.IpcRendererEvent,
+      req: { reqId: string; method: string; params: Record<string, unknown> }
+    ) => cb(req);
+    ipcRenderer.on('mcp:request', fn);
+    return () => {
+      ipcRenderer.removeListener('mcp:request', fn);
+    };
+  },
+  sendMcpResponse: (reqId: string, payload: { ok: boolean; data?: unknown; error?: string }) =>
+    ipcRenderer.send('mcp:response', reqId, payload),
 };
 
 contextBridge.exposeInMainWorld('recodme', api);

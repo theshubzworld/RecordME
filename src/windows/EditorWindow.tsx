@@ -18,6 +18,7 @@ import {
   Monitor,
   Moon,
   Pencil,
+  Plug,
   PlusCircle,
   ScanText,
   Search,
@@ -33,6 +34,7 @@ import { PreviewStage } from '../components/editor/PreviewStage';
 import { InspectorSidebar } from '../components/editor/InspectorSidebar';
 import { TimelineDock } from '../components/editor/TimelineDock';
 import { ExportModal } from '../components/editor/ExportModal';
+import { McpModal } from '../components/editor/McpModal';
 import { ShortcutsModal } from '../components/editor/ShortcutsModal';
 import { SettingsModal } from '../components/editor/SettingsModal';
 import {
@@ -43,6 +45,7 @@ import {
 import { ScreenshotStudio } from '../components/screenshot/ScreenshotStudio';
 import { useEditorStore } from '../store/editorStore';
 import { useScreenshotStore } from '../store/screenshotStore';
+import { registerMcpRendererHandler } from '../engine/mcpHandler';
 import { useThemeStore, type ThemeMode } from '../store/themeStore';
 import { analyzeAudioForSilences } from '../engine/AudioAI';
 import { UpdateDialog } from '../components/editor/UpdateDialog';
@@ -91,6 +94,8 @@ export const EditorWindow: React.FC = () => {
   const [bindings,setBindings] = useState<Record<string,string>>({});
   const [showProjects, setShowProjects] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [showMcp, setShowMcp] = useState(false);
+  const [mcpRunning, setMcpRunning] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [projectQuery, setProjectQuery] = useState('');
@@ -163,6 +168,8 @@ export const EditorWindow: React.FC = () => {
       setShowSettings(true);
     });
     const unsubUpdate = window.recodme.onUpdates?.(setUpdate, checkUpdates);
+    const unsubMcp = registerMcpRendererHandler();
+    window.recodme.getMcpStatus?.().then((st) => setMcpRunning(Boolean(st?.running))).catch(() => {});
     return () => {
       offRecord();
       window.removeEventListener('beforeunload',beforeUnload);
@@ -171,6 +178,7 @@ export const EditorWindow: React.FC = () => {
       unsubLib();
       unsubSettings();
       unsubUpdate?.();
+      unsubMcp();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -253,12 +261,38 @@ export const EditorWindow: React.FC = () => {
         e.preventDefault();
         st.redo();
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && noMod) {
-        if (st.selected) {
+        if (st.selected || st.selectedItems.length > 0) {
           e.preventDefault();
           st.deleteSelectedItem();
         }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        st.selectAllTimelineItems();
+      } else if (e.key === 'Escape') {
+        if (st.toolMode === 'blade') st.setToolMode('select');
+        else if (st.selected || st.selectedItems.length > 0) st.clearSelection();
+      } else if (e.key.toLowerCase() === 'v' && noMod) {
+        st.setToolMode('select');
+      } else if (e.key.toLowerCase() === 'b' && noMod) {
+        st.setToolMode('blade');
+      } else if (e.key.toLowerCase() === 'i' && noMod) {
+        st.setInPoint(st.currentTimeMs);
+        st.showToast(`Export In set at ${(st.currentTimeMs / 1000).toFixed(1)}s`, 'info');
+      } else if (e.key.toLowerCase() === 'o' && noMod) {
+        st.setOutPoint(st.currentTimeMs);
+        st.showToast(`Export Out set at ${(st.currentTimeMs / 1000).toFixed(1)}s`, 'info');
+      } else if (e.altKey && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        st.clearInOut();
+        st.showToast('Cleared Export In/Out range', 'info');
       } else if (e.key.toLowerCase() === 'c' && noMod) {
         st.splitClipAt(st.currentTimeMs);
+      } else if (e.key === '[' && noMod) {
+        e.preventDefault();
+        st.trimClipStartToPlayhead(st.currentTimeMs);
+      } else if (e.key === ']' && noMod) {
+        e.preventDefault();
+        st.trimClipEndToPlayhead(st.currentTimeMs);
       } else if (e.key.toLowerCase() === 'z' && noMod) {
         st.addZoomAt(st.currentTimeMs, 0.5, 0.5, 1.9);
       } else if (e.key.toLowerCase() === 't' && noMod) {
@@ -668,6 +702,17 @@ export const EditorWindow: React.FC = () => {
             className="p-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-slate-400 hover:text-ambercore-300 transition"
           >
             <Settings className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => setShowMcp(true)}
+            title="MCP Server & AI Agent Bridge (24 tools)"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-obsidian-800 hover:bg-obsidian-700 border border-white/10 text-[11px] font-bold text-slate-300 hover:text-emerald-400 transition"
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${mcpRunning ? 'bg-emerald-400' : 'bg-slate-500'}`}
+            />
+            <Plug className="w-3.5 h-3.5 text-emerald-400" /> MCP
           </button>
 
           <button
@@ -1315,6 +1360,13 @@ export const EditorWindow: React.FC = () => {
       )}
 
       <ExportModal open={showExport} onClose={() => setShowExport(false)} />
+      <McpModal
+        open={showMcp}
+        onClose={() => {
+          setShowMcp(false);
+          window.recodme.getMcpStatus?.().then((st) => setMcpRunning(Boolean(st?.running))).catch(() => {});
+        }}
+      />
       <ShortcutsModal
         open={showShortcuts}
         onClose={() => setShowShortcuts(false)}

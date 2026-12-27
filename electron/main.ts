@@ -38,14 +38,27 @@ import {
 import {
   cancelExportSession,
   copyFileToWindowsClipboard,
+  detectHardwareH264Encoder,
+  encoderDisplayLabel,
   finishExportSession,
+  finishH264ExportSession,
   hasActiveExports,
   remuxSeekableWebm,
   resolveFfmpegPath,
+  runDirectFfmpegExport,
   runLocalWhisper,
   startFrameExportSession,
+  startH264ExportSession,
   writeExportFrame,
+  writeH264ExportChunk,
 } from './ffmpeg';
+import {
+  cancelNativeGpuExport,
+  hasActiveNativeGpuExports,
+  probeRealExportSize,
+  runNativeGpuExport,
+} from './nativeGpuExport';
+import { RecordmeMcpBridge } from './mcpBridge';
 import { formatCuesAsSrt, runGroqWhisper } from './groqWhisper';
 import {
   captureFrozenDisplay,
@@ -107,6 +120,7 @@ const isDev = !app.isPackaged && Boolean(process.env.VITE_DEV_SERVER_URL || !fs.
 const DEV_URL = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
 
 let hudWindow: BrowserWindow | null = null;
+let mcpBridge: RecordmeMcpBridge | null = null;
 let editorWindow: BrowserWindow | null = null;
 let regionWindow: BrowserWindow | null = null;
 let regionBackdropDataUrl: string | null = null;
@@ -174,7 +188,7 @@ const updates = new WindowsUpdates(state => {
 
 function updateBlocked() {
   if (busy() || waitingForHud || regionWindow || snipWindow?.isVisible()) return 'Finish capturing and saving before installing.';
-  if (hasActiveExports()) return 'Wait for your export to finish before installing.';
+  if (hasActiveExports() || hasActiveNativeGpuExports()) return 'Wait for your export to finish before installing.';
   if (isQuitting || !editorWindow || editorWindow.isDestroyed()) return 'Reopen Studio to install.';
 }
 
@@ -1724,20 +1738,89 @@ function registerIpc() {
   });
 
   ipcMain.handle('export:get-dir', () => getExportsRoot());
-  ipcMain.handle('export:start', (_e, opts) => {
+  ipcMain.handle('export:start', async (_e, opts) => {
     if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
     const exportsDir = getExportsRoot();
     const outputPath = path.join(exportsDir, opts.fileName);
-    const { sessionId } = startFrameExportSession({
+    const { sessionId, encoder } = await startFrameExportSession({
       width: opts.width,
       height: opts.height,
       fps: opts.fps,
       format: opts.format,
       quality: opts.quality,
       outputPath,
+      forceCpu: Boolean(opts.forceCpu),
     });
-    return { sessionId, outputPath };
+    return { sessionId, outputPath, encoder };
   });
+  ipcMain.handle('export:direct', async (_e, opts) => {
+    if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
+    const exportsDir = getExportsRoot();
+    const outputPath = path.join(exportsDir, opts.fileName);
+    return runDirectFfmpegExport({ ...opts, outputPath });
+  });
+  ipcMain.handle('export:native-gpu', async (e, opts) => {
+    if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
+    const exportsDir = getExportsRoot();
+    const outputPath = path.join(exportsDir, opts.fileName);
+    return runNativeGpuExport(
+      {
+        jobId: opts.jobId,
+        project: opts.project,
+        aspect: opts.aspect,
+        width: opts.width,
+        height: opts.height,
+        fps: opts.fps,
+        quality: opts.quality,
+        outputPath,
+        targetBitrateMbps: opts.targetBitrateMbps,
+        audioBitrateKbps: opts.audioBitrateKbps,
+        useInOutRange: opts.useInOutRange,
+      },
+      (progress) => {
+        if (!e.sender.isDestroyed()) {
+          e.sender.send('export:native-gpu-progress', progress);
+        }
+      }
+    );
+  });
+  ipcMain.handle('export:native-gpu-cancel', (_e, jobId?: string) => {
+    cancelNativeGpuExport(jobId);
+    return true;
+  });
+  ipcMain.handle('export:probe-size', async (_e, opts) => {
+    return probeRealExportSize({
+      project: opts.project,
+      width: opts.width,
+      height: opts.height,
+      fps: opts.fps,
+      quality: opts.quality,
+      format: opts.format,
+      targetBitrateMbps: opts.targetBitrateMbps,
+      audioBitrateKbps: opts.audioBitrateKbps,
+      useInOutRange: opts.useInOutRange,
+    });
+  });
+  ipcMain.handle('export:h264-start', (_e, opts) => {
+    if (pendingInstaller || isQuitting) throw new Error('Recordme is closing');
+    const exportsDir = getExportsRoot();
+    const outputPath = path.join(exportsDir, opts.fileName);
+    const { sessionId, encoder } = startH264ExportSession({
+      width: opts.width,
+      height: opts.height,
+      fps: opts.fps,
+      format: 'mp4',
+      quality: opts.quality,
+      outputPath,
+    });
+    return { sessionId, outputPath, encoder };
+  });
+  ipcMain.handle('export:h264-chunk', (_e, sessionId: string, annexB: Uint8Array, frameCount: number) =>
+    writeH264ExportChunk(sessionId, annexB, frameCount)
+  );
+  ipcMain.handle('export:h264-finish', (_e, sessionId: string, audioCtx) =>
+    finishH264ExportSession(sessionId, audioCtx)
+  );
   ipcMain.handle('export:write-frame', (_e, sessionId: string, rgba: Uint8Array) =>
     writeExportFrame(sessionId, rgba)
   );
@@ -2101,6 +2184,20 @@ function registerIpc() {
     }
     return false;
   });
+
+  // MCP Studio Bridge IPC
+  ipcMain.handle('mcp:get-status', () => {
+    const st = mcpBridge?.getStatus();
+    if (!st) return null;
+    const unpackedScript = st.mcpScriptPath.replace(/app\.asar([/\\])/, 'app.asar.unpacked$1');
+    return { ...st, mcpScriptPath: unpackedScript, electronCommand: process.execPath };
+  });
+  ipcMain.handle('mcp:set-enabled', (_e, enabled: boolean) =>
+    mcpBridge ? mcpBridge.setEnabled(Boolean(enabled)) : null
+  );
+  ipcMain.on('mcp:response', (_e, reqId: string, payload: { ok: boolean; data?: unknown; error?: string }) => {
+    mcpBridge?.handleRendererResponse(reqId, payload);
+  });
 }
 
 // Single-instance lock: launching Recodme while it's already resident in Tray brings up the Studio cleanly
@@ -2139,6 +2236,74 @@ if (!gotSingleLock) {
       if (updates.state.stage === 'idle') void updates.check();
     }, 5000);
 
+    // Start localhost-only authenticated MCP Studio Bridge
+    mcpBridge = new RecordmeMcpBridge({
+      appVersion: app.getVersion(),
+      userDataDir: app.getPath('userData'),
+      mcpScriptPath: path.join(__dirname, 'recordme-mcp.cjs'),
+      getEditorWindow: () => editorWindow,
+      ensureEditorWindow: async () => {
+        const win = createEditorWindow();
+        if (win.webContents.isLoading()) {
+          await new Promise<void>((r) => win.webContents.once('did-finish-load', () => r()));
+          await new Promise((r) => setTimeout(r, 350));
+        }
+        return win;
+      },
+      mainHandler: async (method, params) => {
+        if (method === 'get_studio_status') {
+          const enc = await detectHardwareH264Encoder();
+          return {
+            version: app.getVersion(),
+            phase,
+            recording: isCurrentlyRecording,
+            encoder: encoderDisplayLabel(enc),
+            mcp: mcpBridge?.getStatus(),
+          };
+        }
+        if (method === 'list_projects') return listProjects();
+        if (method === 'list_screenshots') return listScreenshots();
+        if (method === 'list_capture_sources') {
+          const displays = screen.getAllDisplays().map((d) => ({
+            id: d.id,
+            label: d.label || `Display ${d.id}`,
+            bounds: d.bounds,
+            scaleFactor: d.scaleFactor,
+            primary: d.id === screen.getPrimaryDisplay().id,
+          }));
+          return { displays };
+        }
+        if (method === 'start_recording') {
+          await requestRecording(params.region as RegionRect | undefined);
+          return { started: true, phase };
+        }
+        if (method === 'stop_recording') {
+          if (!isCurrentlyRecording || !hudWindow || hudWindow.isDestroyed()) {
+            return { stopped: false, reason: 'No active recording' };
+          }
+          hudWindow.webContents.send('recording:stop-from-tray');
+          return { stopped: true };
+        }
+        if (method === 'capture_screenshot') {
+          const shot = await captureScreenshot({
+            mode: 'screen',
+            displayId: params.displayId !== undefined ? Number(params.displayId) : undefined,
+            hideCursor: true,
+          });
+          return { id: shot.id, name: shot.name, folderPath: shot.folderPath, width: shot.width, height: shot.height };
+        }
+        if (method === 'extract_ocr_text') {
+          const imgPath = String(params.imagePath || '');
+          if (!imgPath || !fs.existsSync(imgPath)) throw new Error('imagePath not found');
+          const img = nativeImage.createFromPath(imgPath);
+          if (img.isEmpty()) throw new Error('Could not decode image');
+          return ocrEngine.recognizeNativeImage(img);
+        }
+        return mcpBridge!.dispatchToRenderer(method, params, method === 'export_video' ? 600_000 : 60_000);
+      },
+    });
+    void mcpBridge.start().catch((err) => console.error('[Recordme MCP] Bridge failed to start:', err));
+
     console.log(
       '[Recordme] Tray-Resident Studio, ShareX-Instant Screenshot, Window-Snap & Native OCR ready.',
       JSON.stringify(hotkeyStatus)
@@ -2160,6 +2325,7 @@ app.on('before-quit', (event) => {
 
 app.on('will-quit', (event) => {
   globalShortcut.unregisterAll();
+  mcpBridge?.stop();
   // Only hand off to Windows once every window has accepted shutdown and saved.
   if (pendingInstaller) {
     event.preventDefault();

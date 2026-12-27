@@ -29,7 +29,7 @@ const base = {media:{durationMs:5000},clips:[],trimRegions:[],speedRegions:[]};
 const audioSettings = {systemVolume:1,micVolume:1,systemMuted:false,micMuted:false,noiseReduction:true,voiceNormalize:true};
 async function render(test,project,screenPath,micPath,extra={}) {
   const outputPath=file(test+'.mp4');
-  const {sessionId}=api.startFrameExportSession({width:64,height:64,fps:30,quality:'standard',format:'mp4',outputPath});
+  const {sessionId}=await api.startFrameExportSession({width:64,height:64,fps:30,quality:'standard',format:'mp4',outputPath});
   const times = buildExportTimelineTimestamps(project,30);
   for (let i=0;i<times.length;i++) await api.writeExportFrame(sessionId,Buffer.alloc(64*64*4,i%256));
   await api.finishExportSession(sessionId,{screenPath,micPath,audioSettings,spans:planEdits(project),...extra});

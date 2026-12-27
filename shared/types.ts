@@ -1,4 +1,5 @@
 export type AspectRatioPreset = '16:9' | '9:16' | '1:1' | '4:3' | 'native';
+export type ExportResolutionPreset = 'native' | '720p' | '1080p' | '1440p' | '4k';
 export type DeviceFramePreset = 'none' | 'macos-dark' | 'browser-minimal' | 'obsidian-bezel' | 'studio-phone';
 export type CursorStyleId = 'obsidian-gold' | 'studio-classic' | 'glass-halo' | 'minimal-dot' | 'precision-cross' | 'amber-pointer';
 export type ClickEffectType = 'ripple' | 'echo' | 'spotlight' | 'none';
@@ -104,7 +105,7 @@ export interface SpeedRegion {
   id: string;
   startMs: number;
   endMs: number;
-  rate: number; // 0.5 .. 4.0
+  rate: number; // 0.25 .. 8.0
 }
 
 export interface WebcamSceneRegion {
@@ -262,6 +263,8 @@ export interface RecodmeProject {
   webcamScenes: WebcamSceneRegion[];
   annotations: AnnotationRegion[];
   captionCues: CaptionCue[];
+  inPointMs?: number | null;
+  outPointMs?: number | null;
 }
 
 export interface ProjectSummary {
@@ -282,17 +285,34 @@ export interface ExportRequest {
   projectId: string;
   format: 'mp4' | 'gif';
   aspectRatios: AspectRatioPreset[];
-  resolution: '720p' | '1080p' | '1440p' | '4k';
+  resolution: ExportResolutionPreset;
   fps: 30 | 60;
   quality: 'standard' | 'high' | 'studio';
   copyToClipboard: boolean;
+  targetBitrateMbps?: number;
+  audioBitrateKbps?: 96 | 128 | 192 | 256;
+  useInOutRange?: boolean;
+}
+
+export interface ExportSizeProbeResult {
+  ok: boolean;
+  measuredTotalBytes: number;
+  sampleBytes: number;
+  sampleDurationSec: number;
+  totalDurationSec: number;
+  isExactFullEncode: boolean;
+  measuredBitrateKbps: number;
+  error?: string;
 }
 
 export interface ExportProgress {
   stage: 'rendering' | 'encoding' | 'muxing' | 'done' | 'error';
   percent: number;
   currentLabel: string;
+  encoder?: string;
+  speedFactor?: number;
   outputPaths?: string[];
+  outputSizes?: number[];
   error?: string;
 }
 
